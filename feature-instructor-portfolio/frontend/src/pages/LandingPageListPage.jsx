@@ -32,48 +32,138 @@ export default function LandingPageListPage() {
   }
 
   return (
-    <main className="lp-admin">
-      <div className="lp-admin-head">
-        <h1>Landing pages</h1>
-        <Link className="btn" to="/builder/new">+ New page</Link>
-      </div>
+    <div className="lp-admin-wrapper">
+      {/* ── Navbar ── */}
+      <nav className="site-navbar">
+        <div className="nav-container">
+          <a href="/" className="nav-brand">
+            <span className="brand-icon">🎓</span>
+            <span className="brand-text">
+              Edu<strong>Market</strong>
+            </span>
+          </a>
+          <div className="nav-actions">
+            <Link className="btn" to="/builder/new">
+              + New Page
+            </Link>
+          </div>
+        </div>
+      </nav>
 
-      {loading && <p className="muted">Loading...</p>}
-      {error && <p className="error">{error}</p>}
-      {!loading && !error && pages.length === 0 && (
-        <p className="muted">No pages yet. Click "New page" to build your first one.</p>
-      )}
+      <div className="lp-admin-body">
+        {/* ── Hero strip ── */}
+        <div className="lp-admin-hero">
+          <div className="lp-admin-hero-inner">
+            <div className="lp-admin-hero-text">
+              <h1>🚀 Landing Page Builder</h1>
+              <p>
+                Create beautiful, branded course landing pages in minutes. Drag,
+                drop, and publish — no code required.
+              </p>
+            </div>
+            <Link className="btn" to="/builder/new" style={{ flexShrink: 0 }}>
+              + New Page
+            </Link>
+          </div>
+        </div>
 
-      {pages.length > 0 && (
-        <table className="lp-table">
-          <thead>
-            <tr>
-              <th>Title</th>
-              <th>Web address</th>
-              <th>Blocks</th>
-              <th>Created</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {pages.map((p) => (
-              <tr key={p.pageId}>
-                <td>{p.title}</td>
-                <td><code>/builder/view/{p.slug}</code></td>
-                <td>{p.blockCount}</td>
-                <td>{new Date(p.createdAt).toLocaleDateString()}</td>
-                <td className="lp-actions">
-                  <Link className="btn-small" to={`/builder/${p.pageId}`}>Edit</Link>
-                  <Link className="btn-small" to={`/builder/view/${p.slug}`} target="_blank">View</Link>
-                  <button type="button" className="btn-small btn-danger" onClick={() => handleDelete(p)}>
-                    Delete
-                  </button>
-                </td>
-              </tr>
+        {/* ── Stats ── */}
+        {!loading && !error && (
+          <div className="lp-admin-stats">
+            <div className="stat-card">
+              <span className="stat-card-label">Total Pages</span>
+              <span className="stat-card-value">{pages.length}</span>
+            </div>
+            <div className="stat-card">
+              <span className="stat-card-label">Total Blocks</span>
+              <span className="stat-card-value">
+                {pages.reduce((sum, p) => sum + (p.blockCount || 0), 0)}
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* ── Error ── */}
+        {error && <p className="error" style={{ marginBottom: 20 }}>⚠ {error}</p>}
+
+        {/* ── Section header ── */}
+        <div className="lp-section-header">
+          <h2 className="lp-section-title">Your Landing Pages</h2>
+        </div>
+
+        {/* ── Loading skeletons ── */}
+        {loading && (
+          <div className="lp-skeleton-grid">
+            {[1, 2, 3].map((n) => (
+              <div key={n} className="lp-skeleton-card" />
             ))}
-          </tbody>
-        </table>
-      )}
-    </main>
+          </div>
+        )}
+
+        {/* ── Cards grid ── */}
+        {!loading && (
+          <div className="lp-cards-grid">
+            {pages.length === 0 && (
+              <div className="lp-empty-state">
+                <div className="lp-empty-icon">📄</div>
+                <h3>No pages yet</h3>
+                <p>
+                  Click &ldquo;New Page&rdquo; to build your first landing page and start
+                  attracting students.
+                </p>
+                <Link className="btn" to="/builder/new">
+                  + Create First Page
+                </Link>
+              </div>
+            )}
+
+            {pages.map((p) => (
+              <div className="lp-page-card" key={p.pageId}>
+                <div className="lp-page-card-banner" />
+                <div className="lp-page-card-body">
+                  <h3 className="lp-page-card-title">{p.title}</h3>
+                  <span className="lp-page-card-slug">
+                    /builder/view/{p.slug}
+                  </span>
+                  <div className="lp-page-card-meta">
+                    <span>🧩 {p.blockCount ?? 0} blocks</span>
+                    <span>
+                      📅{" "}
+                      {p.createdAt
+                        ? new Date(p.createdAt).toLocaleDateString(undefined, {
+                            year: "numeric",
+                            month: "short",
+                            day: "numeric",
+                          })
+                        : "—"}
+                    </span>
+                  </div>
+                </div>
+                <div className="lp-page-card-actions">
+                  <Link className="btn-small" to={`/builder/${p.pageId}`}>
+                    ✏ Edit
+                  </Link>
+                  <Link
+                    className="btn-small"
+                    to={`/builder/view/${p.slug}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    👁 View
+                  </Link>
+                  <button
+                    type="button"
+                    className="btn-small btn-danger"
+                    onClick={() => handleDelete(p)}
+                  >
+                    🗑 Delete
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
