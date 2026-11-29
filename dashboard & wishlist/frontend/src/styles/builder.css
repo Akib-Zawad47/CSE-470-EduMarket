@@ -63,10 +63,7 @@
 
 body {
   font-family: var(--font-sans);
-  background-color: #f8fafc;
-  background-image:
-    radial-gradient(at 15% 10%, rgba(79, 70, 229, 0.06) 0px, transparent 50%),
-    radial-gradient(at 85% 15%, rgba(14, 165, 233, 0.06) 0px, transparent 50%);
+  background: linear-gradient(135deg, #e0e7ff 0%, #ede9fe 48%, #e0f2fe 100%);
   background-attachment: fixed;
   color: var(--text-primary);
   line-height: 1.5;
@@ -370,7 +367,11 @@ body {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background: var(--bg-page);
+  background: linear-gradient(135deg, #e0e7ff 0%, #ede9fe 45%, #e0f2fe 100%);
+  background-image:
+    radial-gradient(at 12% 18%, rgba(79, 70, 229, 0.16) 0px, transparent 52%),
+    radial-gradient(at 88% 15%, rgba(14, 165, 233, 0.16) 0px, transparent 52%),
+    linear-gradient(135deg, #e0e7ff 0%, #ede9fe 48%, #e0f2fe 100%);
 }
 
 .lp-admin-body {
@@ -641,7 +642,12 @@ body {
   padding: 0;
   display: flex;
   flex-direction: column;
-  background: var(--bg-page);
+  background: linear-gradient(135deg, #e0e7ff 0%, #ede9fe 48%, #e0f2fe 100%);
+  background-image:
+    radial-gradient(at 10% 15%, rgba(79, 70, 229, 0.18) 0px, transparent 50%),
+    radial-gradient(at 90% 20%, rgba(14, 165, 233, 0.18) 0px, transparent 50%),
+    radial-gradient(at 50% 90%, rgba(139, 92, 246, 0.14) 0px, transparent 55%),
+    linear-gradient(135deg, #e0e7ff 0%, #ede9fe 48%, #e0f2fe 100%);
 }
 
 .builder-top {
