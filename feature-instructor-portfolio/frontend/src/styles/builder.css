@@ -63,7 +63,7 @@
 
 body {
   font-family: var(--font-sans);
-  background: linear-gradient(135deg, #e0e7ff 0%, #ede9fe 48%, #e0f2fe 100%);
+  background: linear-gradient(135deg, #0b1021 0%, #131a35 50%, #1a244d 100%);
   background-attachment: fixed;
   color: var(--text-primary);
   line-height: 1.5;
@@ -160,11 +160,11 @@ body {
   position: sticky;
   top: 0;
   z-index: 100;
-  background: var(--bg-glass);
+  background: rgba(11, 16, 33, 0.88);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border-bottom: 1px solid rgba(226, 232, 240, 0.8);
-  box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.04);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.28);
 }
 
 .nav-container {
@@ -193,11 +193,11 @@ body {
 
 .brand-text {
   font-weight: 700;
-  color: var(--text-primary);
+  color: #ffffff;
 }
 
 .brand-text strong {
-  background: linear-gradient(135deg, #4f46e5 0%, #06b6d4 100%);
+  background: linear-gradient(135deg, #818cf8 0%, #38bdf8 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   font-weight: 800;
@@ -216,19 +216,20 @@ body {
   padding: 8px 18px;
   font-size: 13.5px;
   font-weight: 600;
-  color: var(--primary);
-  background: var(--primary-light);
+  color: #e2e8f0;
+  background: rgba(255, 255, 255, 0.1);
   border-radius: var(--radius-full);
   text-decoration: none;
   transition: var(--transition);
-  border: 1px solid rgba(79, 70, 229, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.18);
 }
 
 .nav-back-btn:hover {
   background: var(--primary);
   color: #fff;
+  border-color: var(--primary);
   transform: translateX(-3px);
-  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25);
+  box-shadow: 0 4px 14px rgba(79, 70, 229, 0.4);
 }
 
 /* ==========================================================================
@@ -367,11 +368,10 @@ body {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(135deg, #e0e7ff 0%, #ede9fe 45%, #e0f2fe 100%);
-  background-image:
-    radial-gradient(at 12% 18%, rgba(79, 70, 229, 0.16) 0px, transparent 52%),
-    radial-gradient(at 88% 15%, rgba(14, 165, 233, 0.16) 0px, transparent 52%),
-    linear-gradient(135deg, #e0e7ff 0%, #ede9fe 48%, #e0f2fe 100%);
+  background:
+    radial-gradient(at 15% 15%, rgba(79, 70, 229, 0.28) 0px, transparent 50%),
+    radial-gradient(at 85% 20%, rgba(14, 165, 233, 0.22) 0px, transparent 50%),
+    linear-gradient(135deg, #0b1021 0%, #131b38 50%, #192550 100%);
 }
 
 .lp-admin-body {
@@ -477,7 +477,7 @@ body {
 .lp-section-title {
   font-size: 20px;
   font-weight: 700;
-  color: var(--text-primary);
+  color: #f8fafc;
   letter-spacing: -0.3px;
 }
 
@@ -642,12 +642,10 @@ body {
   padding: 0;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(135deg, #e0e7ff 0%, #ede9fe 48%, #e0f2fe 100%);
-  background-image:
-    radial-gradient(at 10% 15%, rgba(79, 70, 229, 0.18) 0px, transparent 50%),
-    radial-gradient(at 90% 20%, rgba(14, 165, 233, 0.18) 0px, transparent 50%),
-    radial-gradient(at 50% 90%, rgba(139, 92, 246, 0.14) 0px, transparent 55%),
-    linear-gradient(135deg, #e0e7ff 0%, #ede9fe 48%, #e0f2fe 100%);
+  background:
+    radial-gradient(at 12% 15%, rgba(79, 70, 229, 0.28) 0px, transparent 50%),
+    radial-gradient(at 88% 20%, rgba(14, 165, 233, 0.22) 0px, transparent 50%),
+    linear-gradient(135deg, #0b1021 0%, #131b38 50%, #192550 100%);
 }
 
 .builder-top {
@@ -698,6 +696,18 @@ body {
 .builder-top .btn {
   background: linear-gradient(135deg, #06b6d4 0%, #6366f1 55%, #ec4899 100%);
   box-shadow: 0 4px 16px rgba(236, 72, 153, 0.4);
+}
+
+.site-navbar .btn-small {
+  background: rgba(255, 255, 255, 0.1);
+  color: #f8fafc;
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.site-navbar .btn-small:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.4);
 }
 
 .builder-top-actions,
