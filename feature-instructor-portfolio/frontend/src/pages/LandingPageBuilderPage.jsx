@@ -229,7 +229,7 @@ export default function LandingPageBuilderPage() {
 
         {/* ── Meta panel ── */}
         <div className="builder-meta-panel">
-          <h2>Page Settings</h2>
+          <h2>Course Builder Settings</h2>
           <div className="builder-meta">
             <label>
               Page Title

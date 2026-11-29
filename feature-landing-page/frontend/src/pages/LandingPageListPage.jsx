@@ -43,8 +43,8 @@ export default function LandingPageListPage() {
             </span>
           </a>
           <div className="nav-actions">
-            <Link className="btn" to="/builder/new">
-              + New Page
+            <Link className="nav-back-btn" to="/">
+              ← Dashboard
             </Link>
           </div>
         </div>
@@ -55,9 +55,9 @@ export default function LandingPageListPage() {
         <div className="lp-admin-hero">
           <div className="lp-admin-hero-inner">
             <div className="lp-admin-hero-text">
-              <h1>🚀 Landing Page Builder</h1>
+              <h1>🚀 Course Builder</h1>
               <p>
-                Create beautiful, branded course landing pages in minutes. Drag,
+                Create beautiful, branded course pages in minutes. Drag,
                 drop, and publish — no code required.
               </p>
             </div>
@@ -88,7 +88,7 @@ export default function LandingPageListPage() {
 
         {/* ── Section header ── */}
         <div className="lp-section-header">
-          <h2 className="lp-section-title">Your Landing Pages</h2>
+          <h2 className="lp-section-title">Your Course Pages</h2>
         </div>
 
         {/* ── Loading skeletons ── */}
