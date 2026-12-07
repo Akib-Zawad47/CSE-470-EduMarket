@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
+import AdCampaignSection from './AdCampaignSection';
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Cell
 } from 'recharts';
@@ -207,6 +208,7 @@ export default function AnalyticsDashboard() {
           </div>
         )}
       </section>
+      <AdCampaignSection/>
     </div>
   );
 }
