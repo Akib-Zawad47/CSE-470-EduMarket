@@ -1,41 +1,86 @@
 import { useState } from 'react';
+import AffiliateTrackingPage from './components/AffiliateTrackingPage';
+import CompetitorBenchmarkPage from './components/CompetitorBenchmarkPage';
 import CourseRecommendationsPage from './components/CourseRecommendationsPage';
+import LeadKanbanPage from './components/LeadKanbanPage';
 import './App.css';
+import './styles/shoilyFeatures.css';
 
 function App() {
   const [currentView, setCurrentView] = useState('home');
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
-      <header className="bg-blue-600 text-white p-4 shadow-md px-8 flex justify-between items-center">
-        <h1 className="font-bold text-xl cursor-pointer" onClick={() => setCurrentView('home')}>
+    <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', background: '#f8fafc' }}>
+      <header className="shoily-nav">
+        <h1 className="shoily-brand" onClick={() => setCurrentView('home')}>
           EduMarket Portal
         </h1>
-        <button 
-          onClick={() => setCurrentView('recommendations')}
-          className="bg-blue-700 hover:bg-blue-800 text-white px-4 py-1.5 rounded-lg text-sm font-medium transition"
-        >
-          My Recommendations
-        </button>
+        <div className="shoily-nav-buttons">
+          <button
+            onClick={() => setCurrentView('home')}
+            className={`shoily-nav-btn ${currentView === 'home' ? 'active' : ''}`}
+          >
+            Home
+          </button>
+          <button
+            onClick={() => setCurrentView('recommendations')}
+            className={`shoily-nav-btn ${currentView === 'recommendations' ? 'active' : ''}`}
+          >
+            My Recommendations
+          </button>
+          <button
+            onClick={() => setCurrentView('kanban')}
+            className={`shoily-nav-btn ${currentView === 'kanban' ? 'active' : ''}`}
+          >
+            Lead Kanban (F9)
+          </button>
+          <button
+            onClick={() => setCurrentView('affiliates')}
+            className={`shoily-nav-btn ${currentView === 'affiliates' ? 'active' : ''}`}
+          >
+            Affiliates (F16)
+          </button>
+          <button
+            onClick={() => setCurrentView('benchmarks')}
+            className={`shoily-nav-btn ${currentView === 'benchmarks' ? 'active' : ''}`}
+          >
+            Price Benchmark (F20)
+          </button>
+        </div>
       </header>
 
-      <main className="flex-grow">
-        {currentView === 'home' ? (
-          <div className="p-12 text-center max-w-xl mx-auto mt-12 bg-white rounded-xl shadow-sm border border-gray-200">
-            <h2 className="text-2xl font-bold text-gray-800 mb-2">Student Home Dashboard</h2>
-            <p className="text-gray-600 mb-6">
-              Click the button below to open your recommendations page. You can change student IDs directly inside the page.
-            </p>
-            <button
-              onClick={() => setCurrentView('recommendations')}
-              className="bg-blue-600 text-white font-medium px-6 py-3 rounded-xl shadow hover:bg-blue-700 transition"
-            >
-              Explore Course Recommendations →
-            </button>
+      <main style={{ flexGrow: 1 }}>
+        {currentView === 'home' && (
+          <div className="shoily-page">
+            <div className="shoily-container">
+              <div className="shoily-card" style={{ textAlign: 'center', padding: '40px 24px' }}>
+                <h2 className="shoily-title">EduMarket Growth & E-Commerce Portal</h2>
+                <p className="shoily-subtitle" style={{ marginBottom: 24 }}>
+                  Explore AI course recommendations, manage prospective student leads on the Kanban board,
+                  track multi-tier affiliate commissions, and benchmark competitor pricing.
+                </p>
+                <div className="shoily-form-row" style={{ justifyContent: 'center' }}>
+                  <button className="shoily-btn" onClick={() => setCurrentView('kanban')}>
+                    Open Lead Kanban (F9)
+                  </button>
+                  <button className="shoily-btn" onClick={() => setCurrentView('affiliates')}>
+                    Open Affiliate Tracking (F16)
+                  </button>
+                  <button className="shoily-btn" onClick={() => setCurrentView('benchmarks')}>
+                    Open Price Benchmark (F20)
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
-        ) : (
+        )}
+
+        {currentView === 'recommendations' && (
           <CourseRecommendationsPage onBack={() => setCurrentView('home')} />
         )}
+        {currentView === 'kanban' && <LeadKanbanPage />}
+        {currentView === 'affiliates' && <AffiliateTrackingPage />}
+        {currentView === 'benchmarks' && <CompetitorBenchmarkPage />}
       </main>
     </div>
   );
