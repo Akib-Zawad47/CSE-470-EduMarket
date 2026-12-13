@@ -1,0 +1,6 @@
+node_modules/
+dist/
+target/
+*.class
+.env
+application-local.properties
