@@ -15,6 +15,7 @@ public interface AffiliateClickRepository extends JpaRepository<AffiliateClick, 
     long countByAffiliateId(Long affiliateId);
 
     long countByAffiliateIdAndEnrollmentIdIsNotNull(Long affiliateId);
+    boolean existsByEnrollmentId(Long enrollmentId);
 
     @Query(value = "SELECT COALESCE(SUM(p.amount), 0) "
             + "FROM affiliate_clicks ac "

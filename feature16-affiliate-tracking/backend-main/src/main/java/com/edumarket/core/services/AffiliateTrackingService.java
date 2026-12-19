@@ -97,6 +97,13 @@ public class AffiliateTrackingService {
             throw new IllegalArgumentException("Enrollment not found");
         }
 
+        if (click.getEnrollmentId() != null) {
+            throw new IllegalArgumentException("This click is already linked to an enrollment");
+        }
+        if (clickRepository.existsByEnrollmentId(enrollmentId)) {
+            throw new IllegalArgumentException("This enrollment is already attributed to another click");
+        }
+
         click.setEnrollmentId(enrollmentId);
         return clickRepository.save(click);
     }

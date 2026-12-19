@@ -55,11 +55,16 @@ public class CompetitorBenchmarkService {
             throw new IllegalArgumentException("Competitor price must be 0 or greater");
         }
 
+        String url = request.getCompetitionUrl() == null ? "" : request.getCompetitionUrl().trim();
+        if (!url.isEmpty() && !url.matches("(?i)^https?://\\S+$")) {
+            throw new IllegalArgumentException("Competition URL must start with http:// or https://");
+        }
+
         CompetitorPrice entry = new CompetitorPrice();
         entry.setCourseId(request.getCourseId());
         entry.setCompetitorName(request.getCompetitorName().trim());
         entry.setCompetitorPrice(request.getCompetitorPrice().setScale(2, RoundingMode.HALF_UP));
-        entry.setCompetitionUrl(request.getCompetitionUrl() != null ? request.getCompetitionUrl().trim() : null);
+        entry.setCompetitionUrl(url.isEmpty() ? null : url);
         return competitorPriceRepository.save(entry);
     }
 
