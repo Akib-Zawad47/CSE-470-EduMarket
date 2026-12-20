@@ -7,6 +7,11 @@ import java.time.LocalDateTime;
 @Table(name = "leads")
 public class Lead {
 
+    public static final String STAGE_LEAD = "LEAD";
+    public static final String STAGE_ATTENDED_DEMO = "ATTENDED_DEMO";
+    public static final String STAGE_ENROLLED = "ENROLLED";
+    public static final String STAGE_LOST = "LOST";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "lead_id")

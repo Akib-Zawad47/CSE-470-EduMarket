@@ -1,29 +1,138 @@
-import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import {
+  BrowserRouter,
+  Link,
+  NavLink,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+} from 'react-router-dom';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import CourseRecommendationsPage from './components/CourseRecommendationsPage';
 import InstructorListPage from './pages/InstructorListPage';
 import InstructorPortfolioPage from './pages/InstructorPortfolioPage';
+import MessagesPage from './pages/MessagesPage';
+import RbacWorkspacePage from './pages/RbacWorkspacePage';
+import LeadScoringPage from './pages/LeadScoringPage';
+import LeadKanbanPage from './pages/LeadKanbanPage';
+import PricePreviewPage from './pages/PricePreviewPage';
+import ReferralRewardsPage from './pages/ReferralRewardsPage';
+import AffiliateTrackingPage from './pages/AffiliateTrackingPage';
+import CompetitorBenchmarkPage from './pages/CompetitorBenchmarkPage';
+import { API_BASE_URL } from './services/apiClient';
 import './App.css';
 
+const NAV_ITEMS = [
+  { to: '/', label: 'Home', end: true },
+  { to: '/recommendations', label: 'Recommendations' },
+  { to: '/instructors', label: 'Instructors' },
+  { to: '/messages', label: 'Messages' },
+  { to: '/pricing', label: 'Pricing' },
+  { to: '/referrals', label: 'Referrals' },
+  { to: '/affiliates', label: 'Affiliates' },
+  { to: '/benchmarks', label: 'Benchmarks' },
+  { to: '/leads/scoring', label: 'Lead Scoring' },
+  { to: '/leads/kanban', label: 'Lead Kanban' },
+];
+
+const FEATURE_CARDS = [
+  {
+    to: '/recommendations',
+    badge: 'Discovery',
+    title: 'Course Recommendations',
+    description: 'Explore AI-curated course suggestions tailored to each student.',
+  },
+  {
+    to: '/instructors',
+    badge: 'Portfolios',
+    title: 'Instructor Directory',
+    description: 'Browse instructor profiles, ratings, courses, and recent reviews.',
+  },
+  {
+    to: '/messages',
+    badge: 'Communication',
+    title: 'Direct Messaging',
+    description: 'Send and manage threads between students and instructors.',
+  },
+  {
+    to: '/workspace',
+    badge: 'RBAC',
+    title: 'Role Workspaces & Auth',
+    description: 'Sign in, register, and test isolated role-scoped workspaces.',
+  },
+  {
+    to: '/leads/scoring',
+    badge: 'Leads',
+    title: 'Lead Scoring',
+    description: 'Prioritize prospective students using engagement signals and weights.',
+  },
+  {
+    to: '/leads/kanban',
+    badge: 'Feature 9',
+    title: 'Lead Kanban Pipeline',
+    description: 'Track leads across stages with drag-and-drop and conversion metrics.',
+  },
+  {
+    to: '/pricing',
+    badge: 'Feature 10',
+    title: 'Discount & Promotion Engine',
+    description: 'Preview early-bird, coupon, time-limited, and bundle discounts.',
+  },
+  {
+    to: '/referrals',
+    badge: 'Feature 15',
+    title: 'Referrals & Rewards',
+    description: 'Generate invite codes, apply referrals, and redeem reward points.',
+  },
+  {
+    to: '/affiliates',
+    badge: 'Feature 16',
+    title: 'Affiliate Tracking',
+    description: 'Monitor partner clicks, attribution, and Tier-1/Tier-2 commissions.',
+  },
+  {
+    to: '/benchmarks',
+    badge: 'Feature 20',
+    title: 'Price Benchmarking',
+    description: 'Compare EduMarket pricing against competitor listings and averages.',
+  },
+];
+
 function HomePage() {
+  const { isAuthenticated, user } = useAuth();
+  const chatbotUrl = `${API_BASE_URL}/chatbot.html`;
+
   return (
-    <div className="p-12 text-center max-w-xl mx-auto mt-12 bg-white rounded-xl shadow-sm border border-gray-200">
-      <h2 className="text-2xl font-bold text-gray-800 mb-2">Student Home Dashboard</h2>
-      <p className="text-gray-600 mb-6">
-        Explore personalized recommendations or browse instructor portfolios.
-      </p>
-      <div className="flex flex-wrap justify-center gap-3">
-        <Link
-          to="/recommendations"
-          className="bg-blue-600 text-white font-medium px-6 py-3 rounded-xl shadow hover:bg-blue-700 transition"
+    <div className="em-home">
+      <section className="em-home-hero">
+        <h1>EduMarket Unified Portal</h1>
+        <p>
+          {isAuthenticated && user
+            ? `Signed in as ${user.name} (${user.role}). Jump into any integrated EduMarket module below.`
+            : 'Access every integrated EduMarket feature from one place — discovery, messaging, RBAC workspaces, lead pipelines, pricing, referrals, affiliates, and benchmarking.'}
+        </p>
+      </section>
+
+      <div className="em-home-grid">
+        {FEATURE_CARDS.map((card) => (
+          <Link key={card.to} to={card.to} className="em-home-card">
+            <span className="em-home-badge">{card.badge}</span>
+            <h3>{card.title}</h3>
+            <p>{card.description}</p>
+          </Link>
+        ))}
+
+        <a
+          href={chatbotUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="em-home-card"
         >
-          Explore Course Recommendations
-        </Link>
-        <Link
-          to="/instructors"
-          className="bg-white border border-blue-600 text-blue-700 font-medium px-6 py-3 rounded-xl hover:bg-blue-50 transition"
-        >
-          Browse Instructors
-        </Link>
+          <span className="em-home-badge">AI Assistant</span>
+          <h3>EduBot Chatbot</h3>
+          <p>Open the Spring Boot hosted AI advisor chatbot in a new tab.</p>
+        </a>
       </div>
     </div>
   );
@@ -32,33 +141,46 @@ function HomePage() {
 function AppRoutes() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
+  const { isAuthenticated, user } = useAuth();
   const isInstructorRoute = pathname.startsWith('/instructors');
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col">
+    <div className="em-shell">
       {!isInstructorRoute && (
-        <header className="bg-blue-600 text-white p-4 shadow-md px-8 flex justify-between items-center">
-          <Link to="/" className="font-bold text-xl text-white no-underline">
+        <header className="em-header">
+          <Link to="/" className="em-brand">
             EduMarket Portal
           </Link>
-          <nav className="flex items-center gap-3">
-            <Link
-              to="/instructors"
-              className="text-white px-3 py-1.5 rounded-lg text-sm font-medium hover:bg-blue-700 transition"
-            >
-              Instructor Directory
-            </Link>
-            <Link
-              to="/recommendations"
-              className="bg-blue-700 hover:bg-blue-800 text-white px-4 py-1.5 rounded-lg text-sm font-medium transition"
-            >
-              My Recommendations
-            </Link>
+
+          <nav className="em-nav" aria-label="Main navigation">
+            {NAV_ITEMS.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                className={({ isActive }) =>
+                  `em-nav-link${isActive ? ' active' : ''}`
+                }
+              >
+                {item.label}
+              </NavLink>
+            ))}
           </nav>
+
+          <NavLink
+            to="/workspace"
+            className={({ isActive }) =>
+              `em-auth-pill${isActive ? ' active' : ''}`
+            }
+          >
+            {isAuthenticated && user
+              ? `${user.name} (${user.role})`
+              : 'Sign In / Workspace'}
+          </NavLink>
         </header>
       )}
 
-      <main className="flex-grow">
+      <main className="em-main">
         <Routes>
           <Route path="/" element={<HomePage />} />
           <Route
@@ -67,6 +189,17 @@ function AppRoutes() {
           />
           <Route path="/instructors" element={<InstructorListPage />} />
           <Route path="/instructors/:id" element={<InstructorPortfolioPage />} />
+          <Route
+            path="/messages"
+            element={<MessagesPage currentUserId={user?.userId || 1} />}
+          />
+          <Route path="/workspace" element={<RbacWorkspacePage />} />
+          <Route path="/leads/scoring" element={<LeadScoringPage />} />
+          <Route path="/leads/kanban" element={<LeadKanbanPage />} />
+          <Route path="/pricing" element={<PricePreviewPage />} />
+          <Route path="/referrals" element={<ReferralRewardsPage />} />
+          <Route path="/affiliates" element={<AffiliateTrackingPage />} />
+          <Route path="/benchmarks" element={<CompetitorBenchmarkPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
@@ -76,9 +209,11 @@ function AppRoutes() {
 
 function App() {
   return (
-    <BrowserRouter>
-      <AppRoutes />
-    </BrowserRouter>
+    <AuthProvider>
+      <BrowserRouter>
+        <AppRoutes />
+      </BrowserRouter>
+    </AuthProvider>
   );
 }
 

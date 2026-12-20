@@ -1,10 +1,12 @@
 package com.team.edumarket.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
 @Entity
 @Table(name = "landing_pages")
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class LandingPage {
 
     @Id
