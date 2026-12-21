@@ -3,6 +3,7 @@ import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Cell
 } from 'recharts';
 import AdCampaignSection from '../components/AdCampaignSection';
+import SocialAutoPosterSection from '../components/SocialAutoPosterSection';
 import { request } from '../services/apiClient';
 
 const STAGE_COLORS = {
@@ -21,6 +22,9 @@ export default function AnalyticsDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [simulating, setSimulating] = useState(false);
 
+  const [campaigns, setCampaigns] = useState([]);
+  const [campaignsLoading, setCampaignsLoading] = useState(true);
+
   const loadTrendingAndCourses = useCallback(async () => {
     try {
       const [trendingData, coursesData] = await Promise.all([
@@ -34,6 +38,17 @@ export default function AnalyticsDashboardPage() {
       }
     } catch (err) {
       console.error('Failed to load analytics:', err);
+    }
+  }, []);
+
+  const loadCampaigns = useCallback(async () => {
+    try {
+      const data = await request('/api/v1/analytics/campaigns');
+      setCampaigns(data || []);
+    } catch (err) {
+      console.error('Failed to load campaign metrics:', err);
+    } finally {
+      setCampaignsLoading(false);
     }
   }, []);
 
@@ -51,7 +66,8 @@ export default function AnalyticsDashboardPage() {
 
   useEffect(() => {
     loadTrendingAndCourses();
-  }, [loadTrendingAndCourses]);
+    loadCampaigns();
+  }, [loadTrendingAndCourses, loadCampaigns]);
 
   useEffect(() => {
     if (selectedCourseId) {
@@ -94,7 +110,7 @@ export default function AnalyticsDashboardPage() {
       <header style={{ marginBottom: '24px' }}>
         <h1 style={{ margin: '0 0 6px', fontSize: '28px', color: '#0f172a' }}>Growth &amp; Funnel Analytics</h1>
         <p style={{ margin: 0, color: '#475569', fontSize: '14px' }}>
-          Features 2, 17, 18 &amp; 19 — Trending courses, conversion funnel drop-off, ad campaign ROI, and CSV audit exports.
+          Features 2, 3, 17, 18 &amp; 19 — Trending courses, conversion funnel drop-off, ad ROI, CSV audit exports, and multi-channel social auto-poster.
         </p>
       </header>
 
@@ -216,7 +232,15 @@ export default function AnalyticsDashboardPage() {
         )}
       </section>
 
-      <AdCampaignSection />
+      <AdCampaignSection
+        campaigns={campaigns}
+        loading={campaignsLoading}
+        onCampaignsChange={setCampaigns}
+      />
+      <SocialAutoPosterSection
+        courses={courses}
+        campaigns={campaigns}
+      />
     </div>
   );
 }
