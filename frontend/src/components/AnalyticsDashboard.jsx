@@ -24,6 +24,9 @@ export default function AnalyticsDashboard() {
   const [loading, setLoading] = useState(true);
   const [simulating, setSimulating] = useState(false);
 
+  const [campaigns, setCampaigns] = useState([]);
+  const [campaignsLoading, setCampaignsLoading] = useState(true);
+
   const loadTrendingAndCourses = async () => {
     try {
       const [trendingRes, coursesRes] = await Promise.all([
@@ -37,6 +40,17 @@ export default function AnalyticsDashboard() {
       }
     } catch (err) {
       console.error('Failed to load analytics:', err);
+    }
+  };
+
+  const loadCampaigns = async () => {
+    try {
+      const res = await axios.get(`${API_BASE}/campaigns`);
+      setCampaigns(res.data);
+    } catch (err) {
+      console.error('Failed to load campaign metrics:', err);
+    } finally {
+      setCampaignsLoading(false);
     }
   };
 
@@ -54,6 +68,7 @@ export default function AnalyticsDashboard() {
 
   useEffect(() => {
     loadTrendingAndCourses();
+    loadCampaigns();
   }, []);
 
   useEffect(() => {
@@ -209,8 +224,16 @@ export default function AnalyticsDashboard() {
           </div>
         )}
       </section>
-      <AdCampaignSection/>
-      <SocialAutoPosterSection courses={courses}/>
+
+      <AdCampaignSection
+        campaigns={campaigns}
+        loading={campaignsLoading}
+        onCampaignsChange={setCampaigns}
+      />
+      <SocialAutoPosterSection
+        courses={courses}
+        campaigns={campaigns}
+      />
     </div>
   );
 }

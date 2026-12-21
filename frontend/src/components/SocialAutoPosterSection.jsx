@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import axios from 'axios';
 
 const SOCIAL_API = 'http://localhost:8080/api/v1/social-posts';
@@ -10,8 +10,9 @@ const PLATFORMS = [
   { id: 'INSTAGRAM', label: 'Instagram', color: '#db2777', limit: 2200 }
 ];
 
-export default function SocialAutoPosterSection({ courses = [] }) {
+export default function SocialAutoPosterSection({ courses = [], campaigns = [] }) {
   const [posts, setPosts] = useState([]);
+  const [selectedCampaignId, setSelectedCampaignId] = useState('');
   const [courseTitle, setCourseTitle] = useState('Applied Machine Learning');
   const [selectedPlatforms, setSelectedPlatforms] = useState(['LINKEDIN', 'X_TWITTER']);
   const [baseContent, setBaseContent] = useState('');
@@ -19,6 +20,8 @@ export default function SocialAutoPosterSection({ courses = [] }) {
   const [scheduledTime, setScheduledTime] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+
+  const campaignInitRef = useRef(false);
 
   const loadPosts = async () => {
     try {
@@ -34,10 +37,17 @@ export default function SocialAutoPosterSection({ courses = [] }) {
   }, []);
 
   useEffect(() => {
+    if (!campaignInitRef.current && campaigns.length > 0) {
+      setSelectedCampaignId(String(campaigns[0].campaignId));
+      campaignInitRef.current = true;
+    }
+  }, [campaigns]);
+
+  useEffect(() => {
     if (courses.length > 0 && !courseTitle) {
       setCourseTitle(courses[0].title);
     }
-  }, [courses]);
+  }, [courses, courseTitle]);
 
   const togglePlatform = (platformId) => {
     setSelectedPlatforms((prev) =>
@@ -67,7 +77,7 @@ export default function SocialAutoPosterSection({ courses = [] }) {
     setSubmitting(true);
     try {
       const res = await axios.post(SOCIAL_API, {
-        campaignId: 1,
+        campaignId: selectedCampaignId ? Number(selectedCampaignId) : null,
         courseTitle,
         platforms: selectedPlatforms,
         baseContent,
@@ -103,6 +113,12 @@ export default function SocialAutoPosterSection({ courses = [] }) {
     }
   };
 
+  const getCampaignLabel = (campaignId) => {
+    if (!campaignId) return 'Unlinked';
+    const match = campaigns.find((c) => Number(c.campaignId) === Number(campaignId));
+    return match ? match.campaignName : `Campaign #${campaignId}`;
+  };
+
   const xSelected = selectedPlatforms.includes('X_TWITTER');
   const overTwitterLimit = xSelected && baseContent.length > 280;
 
@@ -117,7 +133,25 @@ export default function SocialAutoPosterSection({ courses = [] }) {
 
       {/* Composer Box */}
       <div style={{ background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: '8px', padding: '16px', marginBottom: '24px' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '12px', marginBottom: '12px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px', marginBottom: '12px' }}>
+          <div>
+            <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '4px' }}>
+              Linked Campaign
+            </label>
+            <select
+              value={selectedCampaignId}
+              onChange={(e) => setSelectedCampaignId(e.target.value)}
+              style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #d1d5db', boxSizing: 'border-box' }}
+            >
+              <option value="">No Campaign Linked</option>
+              {campaigns.map((c) => (
+                <option key={c.campaignId} value={String(c.campaignId)}>
+                  {c.campaignName} (#{c.campaignId})
+                </option>
+              ))}
+            </select>
+          </div>
+
           <div>
             <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, marginBottom: '4px' }}>
               Promoted Course
@@ -126,7 +160,7 @@ export default function SocialAutoPosterSection({ courses = [] }) {
               <select
                 value={courseTitle}
                 onChange={(e) => setCourseTitle(e.target.value)}
-                style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #d1d5db' }}
+                style={{ width: '100%', padding: '8px', borderRadius: '6px', border: '1px solid #d1d5db', boxSizing: 'border-box' }}
               >
                 {courses.map((c) => (
                   <option key={c.courseId} value={c.title}>{c.title}</option>
@@ -268,7 +302,7 @@ export default function SocialAutoPosterSection({ courses = [] }) {
           <thead>
             <tr style={{ borderBottom: '2px solid #e5e7eb', color: '#374151' }}>
               <th style={{ padding: '10px' }}>Channel</th>
-              <th style={{ padding: '10px' }}>Course</th>
+              <th style={{ padding: '10px' }}>Course / Campaign</th>
               <th style={{ padding: '10px' }}>Post Copy</th>
               <th style={{ padding: '10px' }}>Scheduled / Published</th>
               <th style={{ padding: '10px' }}>Status</th>
@@ -286,7 +320,12 @@ export default function SocialAutoPosterSection({ courses = [] }) {
                       {plat.label}
                     </span>
                   </td>
-                  <td style={{ padding: '10px', fontWeight: 600 }}>{post.courseTitle}</td>
+                  <td style={{ padding: '10px', fontWeight: 600 }}>
+                    <div>{post.courseTitle}</div>
+                    <div style={{ fontSize: '11px', fontWeight: 500, color: '#6b7280', marginTop: '2px' }}>
+                      Campaign: {getCampaignLabel(post.campaignId)}
+                    </div>
+                  </td>
                   <td style={{ padding: '10px', maxWidth: '340px' }}>
                     <div>{post.content}</div>
                     {post.hashtags && <div style={{ fontSize: '12px', color: '#2563eb', marginTop: '2px' }}>{post.hashtags}</div>}

@@ -65,7 +65,18 @@ public class SocialPostRepository {
         return jdbcTemplate.update(sql, postId);
     }
 
+    
+
     public int deleteById(Long postId) {
         return jdbcTemplate.update("DELETE FROM social_posts WHERE post_id = ?", postId);
+    }
+
+    public int publishDuePosts(Timestamp now) {
+    String sql = """
+        UPDATE social_posts
+        SET status = 'PUBLISHED', published_time = ?
+        WHERE status = 'SCHEDULED' AND scheduled_time <= ?
+        """;
+    return jdbcTemplate.update(sql, now, now);
     }
 }

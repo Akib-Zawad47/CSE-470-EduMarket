@@ -3,6 +3,7 @@ package com.edumarket.core.services;
 import com.edumarket.core.models.CreateSocialPostRequest;
 import com.edumarket.core.models.SocialPostDto;
 import com.edumarket.core.repositories.SocialPostRepository;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.sql.Timestamp;
@@ -20,6 +21,15 @@ public class SocialPostService {
 
     public SocialPostService(SocialPostRepository socialPostRepository) {
         this.socialPostRepository = socialPostRepository;
+    }
+
+    @Scheduled(fixedRate = 15000)
+    public void processScheduledPosts() {
+        Timestamp now = Timestamp.valueOf(LocalDateTime.now());
+        int publishedCount = socialPostRepository.publishDuePosts(now);
+        if (publishedCount > 0) {
+            System.out.println("[Auto-Poster Worker] Dispatched " + publishedCount + " scheduled post(s).");
+        }
     }
 
     public List<SocialPostDto> getAllPosts() {
