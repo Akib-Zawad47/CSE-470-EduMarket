@@ -89,7 +89,7 @@ export default function LeadKanbanPage() {
           <div>
             <h1 className="shoily-title">Student Acquisition Kanban Pipeline</h1>
             <p className="shoily-subtitle">
-              Feature 9 — Drag and drop prospective students across pipeline stages with stage-transition rules.
+              Drag and drop prospective students across pipeline stages with stage-transition rules.
             </p>
           </div>
           <button className="shoily-btn shoily-btn-secondary" onClick={loadBoard}>

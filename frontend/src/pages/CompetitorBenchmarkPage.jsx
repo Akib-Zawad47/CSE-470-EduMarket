@@ -102,7 +102,7 @@ export default function CompetitorBenchmarkPage() {
           <div>
             <h1 className="shoily-title">Competitor Price Benchmarking Tool</h1>
             <p className="shoily-subtitle">
-              Feature 20 — Market positioning metrics, % price differences, and visual price comparison charts.
+              Market positioning metrics, % price differences, and visual price comparison charts.
             </p>
           </div>
           <div className="shoily-form-row">

@@ -1,35 +1,8 @@
-// package com.team.edumarket.config;
-
-// import org.springframework.context.annotation.Bean;
-// import org.springframework.context.annotation.Configuration;
-// import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-// import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
-// import org.springframework.security.web.SecurityFilterChain;
-
-// @Configuration
-// @EnableWebSecurity
-// public class SecurityConfig {
-
-//     @Bean
-//     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-//         http
-//             .csrf(csrf -> csrf.disable())
-//             .authorizeHttpRequests(auth -> auth
-//                 // Explicitly allow public access to the chatbot and its API
-//                 .requestMatchers("/chatbot.html", "/api/chatbot/**", "/css/**", "/js/**").permitAll()
-//                 // For all other pages during development, you can permit all 
-//                 // (or change to .authenticated() later when you build secure routes)
-//                 .anyRequest().permitAll()
-//             );
-            
-//         return http.build();
-//     }
-// }
-
 package com.team.edumarket.config;
 
 import com.team.edumarket.security.BearerTokenAuthenticationFilter;
 import com.team.edumarket.security.WorkspaceAccessInterceptor;
+import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -88,16 +61,84 @@ public class SecurityConfig implements WebMvcConfigurer {
                 .cors(Customizer.withDefaults())
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .exceptionHandling(ex -> ex
+                        .authenticationEntryPoint((req, res, e) -> {
+                            res.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                            res.setContentType("application/json");
+                            res.getWriter().write("{\"error\":\"Authentication required\"}");
+                        })
+                        .accessDeniedHandler((req, res, e) -> {
+                            res.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                            res.setContentType("application/json");
+                            res.getWriter().write("{\"error\":\"Forbidden: insufficient role\"}");
+                        })
+                )
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/chatbot.html", "/api/chatbot/**", "/css/**", "/js/**").permitAll()
                         .requestMatchers("/api/auth/register", "/api/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/payment-gateway/health").permitAll()
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/courses/**",
+                                "/api/public/instructors/**",
+                                "/api/public/landing-pages/**",
+                                "/api/student-portal/courses"
+                        ).permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/affiliates/track-click").permitAll()
+
+                        .requestMatchers("/api/auth/me", "/api/workspaces/summary").authenticated()
+
+                        // Role-locked workspaces
                         .requestMatchers("/api/workspaces/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/workspaces/instructor/**").hasRole("INSTRUCTOR")
                         .requestMatchers("/api/workspaces/student/**").hasRole("STUDENT")
                         .requestMatchers("/api/workspaces/affiliate/**").hasRole("AFFILIATE")
-                        .requestMatchers("/api/auth/me", "/api/workspaces/summary").authenticated()
-                        .anyRequest().permitAll()
+
+                        // Course, instructor & landing page management writes
+                        .requestMatchers(
+                                "/api/courses/**",
+                                "/api/public/instructors/**",
+                                "/api/landing-pages/**"
+                        ).hasAnyRole("ADMIN", "INSTRUCTOR")
+
+                        // Growth, campaigns, auto-poster, reports, leads, benchmarks
+                        .requestMatchers(
+                                "/api/v1/analytics/campaigns/**",
+                                "/api/v1/analytics/**",
+                                "/api/v1/social-posts/**",
+                                "/api/v1/reports/**",
+                                "/api/leads/kanban/**",
+                                "/api/leads/**",
+                                "/api/benchmarks/**"
+                        ).hasAnyRole("ADMIN", "INSTRUCTOR")
+
+                        // Affiliate portal 
+                        .requestMatchers(HttpMethod.PATCH, "/api/affiliates/*/status").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/affiliates/attribute").authenticated()
+                        .requestMatchers("/api/affiliates/**").hasAnyRole("AFFILIATE", "ADMIN")
+
+                        // Notifications: personal inbox for any signed-in user; broadcasts/segments for ADMIN only
+                        .requestMatchers("/api/v1/notifications/inbox/**").authenticated()
+                        .requestMatchers("/api/v1/notifications/**").hasRole("ADMIN")
+
+                        // Student wishlist & commerce
+                        .requestMatchers("/api/wishlist/**").hasAnyRole("STUDENT", "ADMIN")
+                        .requestMatchers(
+                                "/api/v1/checkout/**",
+                                "/api/v1/invoices/**",
+                                "/api/v1/payment-gateway/**",
+                                "/api/cart/**",
+                                "/api/recommendations/**",
+                                "/api/referrals/**",
+                                "/api/rewards/**"
+                        ).hasAnyRole("STUDENT", "ADMIN")
+
+                        // Direct messages
+                        .requestMatchers("/api/messages/**").authenticated()
+
+                        // Legacy /api/student-portal/login & register stay blocked intentionally
+                        .anyRequest().authenticated()
                 )
                 .addFilterBefore(bearerTokenAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
 

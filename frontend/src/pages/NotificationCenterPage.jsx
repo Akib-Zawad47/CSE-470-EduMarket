@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { API_BASE_URL } from '../services/apiClient';
 import '../styles/checkout.css';
 
-// Feature 14: Automated Notification & Update Broadcaster
 const API = `${API_BASE_URL}/api/v1/notifications`;
 
 async function httpJson(url, options = {}) {

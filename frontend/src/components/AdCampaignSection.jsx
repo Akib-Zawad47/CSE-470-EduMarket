@@ -2,8 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Legend
 } from 'recharts';
-import { API_BASE_URL, request } from '../services/apiClient';
-
+import { request, downloadFile } from '../services/apiClient';
 const CAMPAIGNS_PATH = '/api/v1/analytics/campaigns';
 
 const OBJECTIVES = ['CONVERSIONS', 'TRAFFIC', 'BRAND_AWARENESS', 'ENGAGEMENT'];
@@ -32,6 +31,8 @@ export default function AdCampaignSection({
   const [metricsMsg, setMetricsMsg] = useState({ type: '', text: '' });
   const [loggingMetrics, setLoggingMetrics] = useState(false);
 
+  const [deletingId, setDeletingId] = useState(null);
+
   useEffect(() => {
     if (campaigns.length > 0 && !metricsForm.campaignId) {
       setMetricsForm((prev) => ({
@@ -41,12 +42,26 @@ export default function AdCampaignSection({
     }
   }, [campaigns, metricsForm.campaignId]);
 
-  const handleExportCsv = (campaignId) => {
-    window.open(`${API_BASE_URL}/api/v1/reports/campaign/${campaignId}/export`, '_blank');
+  const handleExportCsv = async (campaignId) => {
+    try {
+      await downloadFile(
+        `/api/v1/reports/campaign/${campaignId}/export`,
+        `campaign_${campaignId}_audit.csv`
+      );
+    } catch (err) {
+      setCampaignMsg({ type: 'error', text: err.message || 'CSV export failed.' });
+    }
   };
 
-  const handleExportPdf = (campaignId) => {
-    window.open(`${API_BASE_URL}/api/v1/reports/campaign/${campaignId}/export/pdf`, '_blank');
+  const handleExportPdf = async (campaignId) => {
+    try {
+      await downloadFile(
+        `/api/v1/reports/campaign/${campaignId}/export/pdf`,
+        `campaign_${campaignId}_audit.pdf`
+      );
+    } catch (err) {
+      setCampaignMsg({ type: 'error', text: err.message || 'PDF export failed.' });
+    }
   };
 
   const handleCreateCampaign = async (e) => {
@@ -149,6 +164,38 @@ export default function AdCampaignSection({
       });
     } finally {
       setLoggingMetrics(false);
+    }
+  };
+
+  const handleDeleteCampaign = async (campaignId, name) => {
+    if (!window.confirm(`Delete campaign "${name}"? Its metrics and audit logs will be removed; linked social posts will be unlinked.`)) {
+      return;
+    }
+
+    setCampaignMsg({ type: '', text: '' });
+    setDeletingId(campaignId);
+    try {
+      const updated = await request(`${CAMPAIGNS_PATH}/${campaignId}`, {
+        method: 'DELETE'
+      });
+      const nextCampaigns = Array.isArray(updated) ? updated : [];
+      if (onCampaignsChange) onCampaignsChange(nextCampaigns);
+
+      setMetricsForm((prev) => {
+        if (prev.campaignId !== String(campaignId)) return prev;
+        return {
+          ...EMPTY_METRICS,
+          campaignId: nextCampaigns.length > 0 ? String(nextCampaigns[0].campaignId) : ''
+        };
+      });
+      setCampaignMsg({ type: 'success', text: `Deleted "${name}".` });
+    } catch (err) {
+      setCampaignMsg({
+        type: 'error',
+        text: err.message || 'Failed to delete campaign.'
+      });
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -396,7 +443,7 @@ export default function AdCampaignSection({
             </ResponsiveContainer>
           </div>
 
-          {/* Campaign Performance & CSV Export Table */}
+          {/* Campaign Performance & Export / Actions Table */}
           <div style={{ overflowX: 'auto' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: '14px' }}>
               <thead>
@@ -410,7 +457,7 @@ export default function AdCampaignSection({
                   <th style={{ padding: '10px' }}>Spend</th>
                   <th style={{ padding: '10px' }}>Revenue</th>
                   <th style={{ padding: '10px' }}>ROI</th>
-                  <th style={{ padding: '10px' }}>Audit Report</th>
+                  <th style={{ padding: '10px' }}>Audit Report & Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -466,6 +513,23 @@ export default function AdCampaignSection({
                           }}
                         >
                           Export PDF
+                        </button>
+                        <button
+                          onClick={() => handleDeleteCampaign(c.campaignId, c.campaignName)}
+                          disabled={deletingId === c.campaignId}
+                          style={{
+                            padding: '6px 10px',
+                            background: '#fee2e2',
+                            color: '#991b1b',
+                            border: 'none',
+                            borderRadius: '6px',
+                            cursor: deletingId === c.campaignId ? 'not-allowed' : 'pointer',
+                            fontSize: '12px',
+                            fontWeight: 600,
+                            opacity: deletingId === c.campaignId ? 0.6 : 1
+                          }}
+                        >
+                          {deletingId === c.campaignId ? 'Deleting...' : 'Delete'}
                         </button>
                       </div>
                     </td>

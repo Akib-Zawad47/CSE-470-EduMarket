@@ -4,10 +4,10 @@ import { useAuth } from '../context/AuthContext';
 import '../styles/corePages.css';
 
 const DEMO_ACCOUNTS = [
-  { role: 'ADMIN', label: 'Admin', email: 'admin@edumarket.test', password: 'hash_admin' },
-  { role: 'INSTRUCTOR', label: 'Instructor', email: 'rahim@edumarket.test', password: 'hash_inst1' },
-  { role: 'STUDENT', label: 'Student', email: 'tanvir@edumarket.test', password: 'hash_stu1' },
-  { role: 'AFFILIATE', label: 'Affiliate', email: 'kabir@edumarket.test', password: 'hash_aff1' },
+  { role: 'ADMIN', label: 'Admin', email: 'admin@edumarket.test', password: 'EduMarket123!' },
+  { role: 'INSTRUCTOR', label: 'Instructor', email: 'rahim@edumarket.test', password: 'EduMarket123!' },
+  { role: 'STUDENT', label: 'Student', email: 'tanvir@edumarket.test', password: 'EduMarket123!' },
+  { role: 'AFFILIATE', label: 'Affiliate', email: 'kabir@edumarket.test', password: 'EduMarket123!' },
 ];
 
 export default function LoginPage() {

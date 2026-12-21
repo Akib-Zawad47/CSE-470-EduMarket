@@ -96,7 +96,6 @@ export default function ReferralRewardsPage() {
     if (ok) setPoints('');
   };
 
-  // Demo helper: checkout (Feature 12) will call this automatically after a payment is PAID.
   const handleComplete = () =>
     run(
       () => completeReferral(studentId),
@@ -113,7 +112,7 @@ export default function ReferralRewardsPage() {
           <div>
             <h1 className="shoily-title">Student Referrals &amp; Rewards</h1>
             <p className="shoily-subtitle">
-              Feature 15 — Share an invite code, earn points when a friend makes their first purchase, and spend your points.
+              Share an invite code, earn points when a friend makes their first purchase, and spend your points.
             </p>
           </div>
         </div>

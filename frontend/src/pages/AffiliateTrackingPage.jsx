@@ -103,7 +103,7 @@ export default function AffiliateTrackingPage() {
           <div>
             <h1 className="shoily-title">Affiliate & Influencer Multi-Tier Tracking</h1>
             <p className="shoily-subtitle">
-              Feature 16 — Track affiliate link clicks, enrollment attribution, and Tier-1 + Tier-2 commissions.
+              Track affiliate link clicks, enrollment attribution, and Tier-1 + Tier-2 commissions.
             </p>
           </div>
           <button className="shoily-btn shoily-btn-secondary" onClick={loadAffiliates}>

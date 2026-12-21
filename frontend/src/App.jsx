@@ -35,8 +35,24 @@ import ProfilePage from './pages/ProfilePage';
 import CoursesPage from './pages/CoursesPage';
 import ChatbotPage from './pages/ChatbotPage';
 import BuilderRoleGuard from './components/BuilderRoleGuard';
+import ProtectedWorkspace from './components/ProtectedWorkspace';
 import './App.css';
 import './styles/unifiedTheme.css';
+
+const STUDENT_ROLES = ['STUDENT'];
+const GROWTH_ROLES = ['ADMIN', 'INSTRUCTOR'];
+const PROMO_ROLES = ['STUDENT', 'ADMIN'];
+const AFFILIATE_ROLES = ['AFFILIATE', 'ADMIN'];
+const ADMIN_ROLES = ['ADMIN'];
+
+function canAccess(item, isAuthenticated, role) {
+  if (item.guestOnly) return !isAuthenticated;
+  if (item.roles && item.roles.length > 0) {
+    return isAuthenticated && Boolean(role) && item.roles.includes(role);
+  }
+  if (item.requiresAuth) return isAuthenticated;
+  return true;
+}
 
 function NavIcon({ name }) {
   const props = {
@@ -231,38 +247,38 @@ const NAV_SECTIONS = [
   {
     label: 'Learning & Students',
     items: [
-      { to: '/student-portal', label: 'Student Portal', icon: 'cap' },
-      { to: '/recommendations', label: 'Recommendations', icon: 'spark' },
+      { to: '/student-portal', label: 'Student Portal', icon: 'cap', roles: STUDENT_ROLES },
+      { to: '/recommendations', label: 'Recommendations', icon: 'spark', roles: STUDENT_ROLES },
       { to: '/instructors', label: 'Instructors', icon: 'users' },
-      { to: '/messages', label: 'Messages', icon: 'msg' },
-      { to: '/referrals', label: 'Referrals & Rewards', icon: 'gift' },
+      { to: '/messages', label: 'Messages', icon: 'msg', requiresAuth: true },
+      { to: '/referrals', label: 'Referrals & Rewards', icon: 'gift', roles: STUDENT_ROLES },
     ],
   },
   {
     label: 'Commerce & Pricing',
     items: [
-      { to: '/checkout', label: 'Checkout', icon: 'cart' },
-      { to: '/invoices', label: 'Invoices', icon: 'receipt' },
-      { to: '/pricing', label: 'Promotions', icon: 'tag' },
-      { to: '/benchmarks', label: 'Benchmarking', icon: 'scale' },
+      { to: '/checkout', label: 'Checkout', icon: 'cart', roles: STUDENT_ROLES },
+      { to: '/invoices', label: 'Invoices', icon: 'receipt', roles: STUDENT_ROLES },
+      { to: '/pricing', label: 'Promotions', icon: 'tag', roles: PROMO_ROLES },
+      { to: '/benchmarks', label: 'Benchmarking', icon: 'scale', roles: GROWTH_ROLES },
     ],
   },
   {
     label: 'Growth & Marketing',
     items: [
-      { to: '/analytics', label: 'Growth Analytics', icon: 'chart' },
-      { to: '/builder', label: 'Landing Builder', icon: 'layout' },
-      { to: '/leads/scoring', label: 'Lead Scoring', icon: 'target' },
-      { to: '/leads/kanban', label: 'Lead Kanban', icon: 'kanban' },
-      { to: '/affiliates', label: 'Affiliates', icon: 'link' },
-      { to: '/notifications', label: 'Notifications', icon: 'bell' },
+      { to: '/analytics', label: 'Growth Analytics', icon: 'chart', roles: GROWTH_ROLES },
+      { to: '/builder', label: 'Landing Builder', icon: 'layout', roles: GROWTH_ROLES },
+      { to: '/leads/scoring', label: 'Lead Scoring', icon: 'target', roles: GROWTH_ROLES },
+      { to: '/leads/kanban', label: 'Lead Kanban', icon: 'kanban', roles: GROWTH_ROLES },
+      { to: '/affiliates', label: 'Affiliates', icon: 'link', roles: AFFILIATE_ROLES },
+      { to: '/notifications', label: 'Notifications', icon: 'bell', roles: ADMIN_ROLES },
     ],
   },
   {
     label: 'Account',
     items: [
-      { to: '/workspace', label: 'RBAC Workspace', icon: 'shield' },
-      { to: '/profile', label: 'My Profile', icon: 'user' },
+      { to: '/workspace', label: 'RBAC Workspace', icon: 'shield', roles: ADMIN_ROLES },
+      { to: '/profile', label: 'My Profile', icon: 'user', requiresAuth: true },
       { to: '/login', label: 'Sign In', icon: 'login', guestOnly: true },
       { to: '/register', label: 'Register', icon: 'userPlus', guestOnly: true },
     ],
@@ -284,12 +300,14 @@ const HOME_GROUPS = [
         badge: 'Student Portal',
         title: 'Dashboard & Wishlist',
         description: 'Student course enrollment dashboard, catalog browsing, and wishlist management.',
+        roles: STUDENT_ROLES,
       },
       {
         to: '/recommendations',
         badge: 'Discovery',
         title: 'Course Recommendations',
         description: 'Explore AI-curated course suggestions tailored to each student.',
+        roles: STUDENT_ROLES,
       },
       {
         to: '/instructors',
@@ -302,12 +320,14 @@ const HOME_GROUPS = [
         badge: 'Communication',
         title: 'Direct Messaging',
         description: 'Send and manage threads between students and instructors.',
+        requiresAuth: true,
       },
       {
         to: '/referrals',
         badge: 'Feature 15',
         title: 'Referrals & Rewards',
         description: 'Generate invite codes, apply referrals, and redeem reward points.',
+        roles: STUDENT_ROLES,
       },
     ],
   },
@@ -319,24 +339,28 @@ const HOME_GROUPS = [
         badge: 'Feature 12',
         title: 'Checkout & Payments',
         description: 'Cart preview with promotions, reward points redemption, and payment gateway.',
+        roles: STUDENT_ROLES,
       },
       {
         to: '/invoices',
         badge: 'Feature 12',
         title: 'Invoices & Receipts',
         description: 'View payment history and download individual or batch PDF invoices.',
+        roles: STUDENT_ROLES,
       },
       {
         to: '/pricing',
         badge: 'Feature 10',
         title: 'Discount & Promotion Engine',
         description: 'Preview early-bird, coupon, time-limited, and bundle discounts.',
+        roles: PROMO_ROLES,
       },
       {
         to: '/benchmarks',
         badge: 'Feature 20',
         title: 'Price Benchmarking',
         description: 'Compare EduMarket pricing against competitor listings and averages.',
+        roles: GROWTH_ROLES,
       },
     ],
   },
@@ -348,36 +372,42 @@ const HOME_GROUPS = [
         badge: 'Features 2, 3, 17–19',
         title: 'Growth & Funnel Analytics',
         description: 'Trending courses, conversion funnel drop-off, ad ROI, CSV exports, and social auto-poster.',
+        roles: GROWTH_ROLES,
       },
       {
         to: '/builder',
         badge: 'Feature 8',
         title: 'Landing Page Builder',
-        description: 'Create, customize, and publish drag-and-drop course landing pages (role-guarded).',
+        description: 'Create, customize, and publish drag-and-drop course landing pages.',
+        roles: GROWTH_ROLES,
       },
       {
         to: '/leads/scoring',
         badge: 'Leads',
         title: 'Lead Scoring',
         description: 'Prioritize prospective students using engagement signals and weights.',
+        roles: GROWTH_ROLES,
       },
       {
         to: '/leads/kanban',
         badge: 'Feature 9',
         title: 'Lead Kanban Pipeline',
         description: 'Track leads across stages with drag-and-drop and conversion metrics.',
+        roles: GROWTH_ROLES,
       },
       {
         to: '/affiliates',
         badge: 'Feature 16',
         title: 'Affiliate Tracking',
         description: 'Monitor partner clicks, attribution, and Tier-1/Tier-2 commissions.',
+        roles: AFFILIATE_ROLES,
       },
       {
         to: '/notifications',
         badge: 'Feature 14',
         title: 'Notification Broadcaster',
         description: 'Send targeted broadcasts, manage segments, and inspect student inboxes.',
+        roles: ADMIN_ROLES,
       },
     ],
   },
@@ -389,24 +419,28 @@ const HOME_GROUPS = [
         badge: 'Auth',
         title: 'Sign In',
         description: 'Sign in with your EduMarket account or use one-click seeded demo credentials.',
+        guestOnly: true,
       },
       {
         to: '/register',
         badge: 'Auth',
         title: 'Register Account',
         description: 'Create a Student, Instructor, Affiliate, or Admin account with role-scoped access.',
+        guestOnly: true,
       },
       {
         to: '/profile',
         badge: 'Account',
         title: 'My Profile',
         description: 'Review your account info, assigned RBAC role, permissions, and quick shortcuts.',
+        requiresAuth: true,
       },
       {
         to: '/workspace',
         badge: 'RBAC',
         title: 'Role Workspaces & Auth',
         description: 'Test isolated role-scoped workspaces and permission boundaries.',
+        roles: ADMIN_ROLES,
       },
       {
         to: '/chatbot',
@@ -443,6 +477,20 @@ function getPageMeta(pathname) {
 
 function HomePage() {
   const { isAuthenticated, user } = useAuth();
+  const visibleGroups = HOME_GROUPS
+    .map((group) => ({
+      ...group,
+      cards: group.cards.filter((card) => canAccess(card, isAuthenticated, user?.role)),
+    }))
+    .filter((group) => group.cards.length > 0);
+
+  const cta = !isAuthenticated
+    ? { to: '/login', label: 'Sign In' }
+    : GROWTH_ROLES.includes(user?.role)
+      ? { to: '/analytics', label: 'Open Analytics' }
+      : user?.role === 'AFFILIATE'
+        ? { to: '/affiliates', label: 'Open Affiliates' }
+        : { to: '/student-portal', label: 'Open Student Portal' };
 
   return (
     <div className="em-home">
@@ -453,33 +501,39 @@ function HomePage() {
             <h1>One Workspace for Learning &amp; Growth</h1>
             <p>
               {isAuthenticated && user
-                ? `Signed in as ${user.name} (${user.role}). Navigate every integrated EduMarket module from the sidebar or jump straight in below.`
-                : 'Access every integrated EduMarket module from one unified Indigo-Slate interface — discovery, portfolios, messaging, RBAC, checkout, analytics, campaigns, and lead pipelines.'}
+                ? `Signed in as ${user.name} (${user.role}). Navigate your authorized EduMarket modules from the sidebar or jump straight in below.`
+                : 'Browse courses and chat with EduBot as a guest, or sign in to unlock your role-scoped EduMarket workspace.'}
             </p>
           </div>
-          <Link to="/analytics" className="em-home-cta">
-            Open Analytics &rarr;
+          <Link to={cta.to} className="em-home-cta">
+            {cta.label} &rarr;
           </Link>
         </div>
       </section>
 
-      {HOME_GROUPS.map((group) => (
+      {visibleGroups.map((group) => (
         <section key={group.title} className="em-home-section">
           <div className="em-home-section-head">
             <h2>{group.title}</h2>
             <span className="em-home-section-count">{group.cards.length} modules</span>
           </div>
           <div className="em-home-grid">
-            {group.cards.map((card) => (
-              <Link key={card.to} to={card.to} className="em-home-card">
-                <div className="em-home-card-top">
-                  <span className="em-home-badge">{card.badge}</span>
-                  <span className="em-home-arrow" aria-hidden="true">&rarr;</span>
-                </div>
-                <h3>{card.title}</h3>
-                <p>{card.description}</p>
-              </Link>
-            ))}
+            {group.cards.map((card) => {
+              const showBadge = card.badge && !/^features?\s+\d/i.test(card.badge);
+              return (
+                <Link key={card.to} to={card.to} className="em-home-card">
+                  <div
+                    className="em-home-card-top"
+                    style={showBadge ? undefined : { justifyContent: 'flex-end' }}
+                  >
+                    {showBadge && <span className="em-home-badge">{card.badge}</span>}
+                    <span className="em-home-arrow" aria-hidden="true">&rarr;</span>
+                  </div>
+                  <h3>{card.title}</h3>
+                  <p>{card.description}</p>
+                </Link>
+              );
+            })}
           </div>
         </section>
       ))}
@@ -496,6 +550,12 @@ function AppRoutes() {
   const isStandalonePublicPage = pathname.startsWith('/builder/view/');
   const pageMeta = getPageMeta(pathname);
   const userInitial = (user?.name || 'G').charAt(0).toUpperCase();
+  const visibleSections = NAV_SECTIONS
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) => canAccess(item, isAuthenticated, user?.role)),
+    }))
+    .filter((section) => section.items.length > 0);
 
   useEffect(() => {
     setSidebarOpen(false);
@@ -541,26 +601,24 @@ function AppRoutes() {
         </div>
 
         <nav className="em-sidebar-scroll" aria-label="Main navigation">
-          {NAV_SECTIONS.map((section) => (
+          {visibleSections.map((section) => (
             <div key={section.label} className="em-nav-group">
               <div className="em-nav-group-label">{section.label}</div>
-              {section.items
-                .filter((item) => !item.guestOnly || !isAuthenticated)
-                .map((item) => (
-                  <NavLink
-                    key={item.to}
-                    to={item.to}
-                    end={item.end}
-                    className={({ isActive }) =>
-                      `em-nav-link${isActive ? ' active' : ''}`
-                    }
-                  >
-                    <span className="em-nav-icon">
-                      <NavIcon name={item.icon} />
-                    </span>
-                    <span>{item.label}</span>
-                  </NavLink>
-                ))}
+              {section.items.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  className={({ isActive }) =>
+                    `em-nav-link${isActive ? ' active' : ''}`
+                  }
+                >
+                  <span className="em-nav-icon">
+                    <NavIcon name={item.icon} />
+                  </span>
+                  <span>{item.label}</span>
+                </NavLink>
+              ))}
             </div>
           ))}
         </nav>
@@ -649,56 +707,167 @@ function AppRoutes() {
             <Route path="/" element={<HomePage />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/register" element={<RegisterPage />} />
-            <Route path="/profile" element={<ProfilePage />} />
             <Route path="/courses" element={<CoursesPage />} />
             <Route path="/chatbot" element={<ChatbotPage />} />
-            <Route
-              path="/recommendations"
-              element={<CourseRecommendationsPage onBack={() => navigate('/')} />}
-            />
             <Route path="/instructors" element={<InstructorListPage />} />
             <Route path="/instructors/:id" element={<InstructorPortfolioPage />} />
+
+            <Route
+              path="/profile"
+              element={
+                <ProtectedWorkspace allowedRoles={[]}>
+                  <ProfilePage />
+                </ProtectedWorkspace>
+              }
+            />
             <Route
               path="/messages"
-              element={<MessagesPage currentUserId={user?.userId || 1} />}
+              element={
+                <ProtectedWorkspace allowedRoles={[]}>
+                  <MessagesPage currentUserId={user?.userId} />
+                </ProtectedWorkspace>
+              }
             />
-            <Route path="/workspace" element={<RbacWorkspacePage />} />
-            <Route path="/leads/scoring" element={<LeadScoringPage />} />
-            <Route path="/leads/kanban" element={<LeadKanbanPage />} />
-            <Route path="/pricing" element={<PricePreviewPage />} />
-            <Route path="/referrals" element={<ReferralRewardsPage />} />
-            <Route path="/affiliates" element={<AffiliateTrackingPage />} />
-            <Route path="/benchmarks" element={<CompetitorBenchmarkPage />} />
-            <Route path="/analytics" element={<AnalyticsDashboardPage />} />
+
+            <Route
+              path="/student-portal"
+              element={
+                <ProtectedWorkspace allowedRoles={STUDENT_ROLES}>
+                  <StudentPortalPage />
+                </ProtectedWorkspace>
+              }
+            />
+            <Route
+              path="/recommendations"
+              element={
+                <ProtectedWorkspace allowedRoles={STUDENT_ROLES}>
+                  <CourseRecommendationsPage onBack={() => navigate('/')} />
+                </ProtectedWorkspace>
+              }
+            />
+            <Route
+              path="/referrals"
+              element={
+                <ProtectedWorkspace allowedRoles={STUDENT_ROLES}>
+                  <ReferralRewardsPage />
+                </ProtectedWorkspace>
+              }
+            />
+            <Route
+              path="/checkout"
+              element={
+                <ProtectedWorkspace allowedRoles={STUDENT_ROLES}>
+                  <CheckoutPage />
+                </ProtectedWorkspace>
+              }
+            />
+            <Route
+              path="/invoices"
+              element={
+                <ProtectedWorkspace allowedRoles={STUDENT_ROLES}>
+                  <InvoicesPage />
+                </ProtectedWorkspace>
+              }
+            />
+
+            <Route
+              path="/pricing"
+              element={
+                <ProtectedWorkspace allowedRoles={PROMO_ROLES}>
+                  <PricePreviewPage />
+                </ProtectedWorkspace>
+              }
+            />
+
+            <Route
+              path="/benchmarks"
+              element={
+                <ProtectedWorkspace allowedRoles={GROWTH_ROLES}>
+                  <CompetitorBenchmarkPage />
+                </ProtectedWorkspace>
+              }
+            />
+            <Route
+              path="/analytics"
+              element={
+                <ProtectedWorkspace allowedRoles={GROWTH_ROLES}>
+                  <AnalyticsDashboardPage />
+                </ProtectedWorkspace>
+              }
+            />
             <Route
               path="/builder"
               element={
-                <BuilderRoleGuard>
-                  <LandingPageListPage />
-                </BuilderRoleGuard>
+                <ProtectedWorkspace allowedRoles={GROWTH_ROLES}>
+                  <BuilderRoleGuard>
+                    <LandingPageListPage />
+                  </BuilderRoleGuard>
+                </ProtectedWorkspace>
               }
             />
             <Route
               path="/builder/new"
               element={
-                <BuilderRoleGuard>
-                  <LandingPageBuilderPage />
-                </BuilderRoleGuard>
+                <ProtectedWorkspace allowedRoles={GROWTH_ROLES}>
+                  <BuilderRoleGuard>
+                    <LandingPageBuilderPage />
+                  </BuilderRoleGuard>
+                </ProtectedWorkspace>
               }
             />
             <Route
               path="/builder/:id"
               element={
-                <BuilderRoleGuard>
-                  <LandingPageBuilderPage />
-                </BuilderRoleGuard>
+                <ProtectedWorkspace allowedRoles={GROWTH_ROLES}>
+                  <BuilderRoleGuard>
+                    <LandingPageBuilderPage />
+                  </BuilderRoleGuard>
+                </ProtectedWorkspace>
               }
             />
             <Route path="/builder/view/:slug" element={<LandingPageViewPage />} />
-            <Route path="/student-portal" element={<StudentPortalPage />} />
-            <Route path="/checkout" element={<CheckoutPage />} />
-            <Route path="/invoices" element={<InvoicesPage />} />
-            <Route path="/notifications" element={<NotificationCenterPage />} />
+            <Route
+              path="/leads/scoring"
+              element={
+                <ProtectedWorkspace allowedRoles={GROWTH_ROLES}>
+                  <LeadScoringPage />
+                </ProtectedWorkspace>
+              }
+            />
+            <Route
+              path="/leads/kanban"
+              element={
+                <ProtectedWorkspace allowedRoles={GROWTH_ROLES}>
+                  <LeadKanbanPage />
+                </ProtectedWorkspace>
+              }
+            />
+
+            <Route
+              path="/affiliates"
+              element={
+                <ProtectedWorkspace allowedRoles={AFFILIATE_ROLES}>
+                  <AffiliateTrackingPage />
+                </ProtectedWorkspace>
+              }
+            />
+            <Route
+              path="/notifications"
+              element={
+                <ProtectedWorkspace allowedRoles={ADMIN_ROLES}>
+                  <NotificationCenterPage />
+                </ProtectedWorkspace>
+              }
+            />
+            <Route
+              path="/workspace"
+              element={
+                <ProtectedWorkspace allowedRoles={ADMIN_ROLES}>
+                  <RbacWorkspacePage />
+                </ProtectedWorkspace>
+              }
+            />
+
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </main>

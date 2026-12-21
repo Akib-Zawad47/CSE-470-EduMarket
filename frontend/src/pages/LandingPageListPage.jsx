@@ -15,7 +15,7 @@ export default function LandingPageListPage() {
         setPages(data);
         setError("");
       })
-      .catch(() => setError("Could not load pages. Is the backend running?"))
+      .catch((err) => setError(err?.message || "Could not load landing pages."))
       .finally(() => setLoading(false));
   }
 
@@ -55,7 +55,7 @@ export default function LandingPageListPage() {
         <div className="lp-admin-hero">
           <div className="lp-admin-hero-inner">
             <div className="lp-admin-hero-text">
-              <h1>🚀 Landing Page Builder</h1>
+              <h1 style={{ color: '#ffffff' }}>Landing Page Builder</h1>
               <p>
                 Create beautiful, branded course landing pages in minutes. Drag,
                 drop, and publish — no code required.

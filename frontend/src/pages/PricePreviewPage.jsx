@@ -53,7 +53,7 @@ export default function PricePreviewPage() {
           <div>
             <h1 className="shoily-title">Course Price Preview</h1>
             <p className="shoily-subtitle">
-              Feature 10 — See how early-bird, coupon, time-limited and bundle promotions change the price.
+              See how early-bird, coupon, time-limited and bundle promotions change the price.
             </p>
           </div>
         </div>

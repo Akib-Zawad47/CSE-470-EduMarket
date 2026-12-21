@@ -1,11 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 import { request } from '../services/apiClient';
 import '../styles/corePages.css';
 
 const LEVELS = ['All', 'Beginner', 'Intermediate', 'Advanced'];
 
 export default function CoursesPage() {
+  const { isAuthenticated, user } = useAuth();
+  const role = isAuthenticated ? user?.role : null;
+  const isStudent = role === 'STUDENT';
+  const canViewDiscounts = role === 'STUDENT' || role === 'ADMIN';
+  const canViewBenchmarks = role === 'ADMIN' || role === 'INSTRUCTOR';
+  const hasCardActions = isStudent || canViewDiscounts || canViewBenchmarks;
+
   const [courses, setCourses] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -18,22 +26,14 @@ export default function CoursesPage() {
 
     async function loadCourses() {
       try {
-        const data = await request('/api/student-portal/courses');
+        const data = await request('/api/courses');
         if (active) {
           setCourses(Array.isArray(data) ? data : []);
           setError('');
         }
-      } catch {
-        try {
-          const fallback = await request('/api/courses');
-          if (active) {
-            setCourses(Array.isArray(fallback) ? fallback : []);
-            setError('');
-          }
-        } catch (err) {
-          if (active) {
-            setError(err.message || 'Unable to load courses from backend.');
-          }
+      } catch (err) {
+        if (active) {
+          setError(err.message || 'Unable to load courses from backend.');
         }
       } finally {
         if (active) setLoading(false);
@@ -76,16 +76,18 @@ export default function CoursesPage() {
       <header className="em-page-header">
         <div>
           <h1>Course Catalog</h1>
-          <p>Browse all EduMarket courses, compare ratings and pricing, and jump straight to checkout or promotions.</p>
+          <p>Browse all EduMarket courses and compare ratings and pricing.</p>
         </div>
-        <div className="em-auth-actions" style={{ marginTop: 0 }}>
-          <Link to="/recommendations" className="em-btn-secondary">
-            AI Recommendations
-          </Link>
-          <Link to="/checkout" className="em-btn-primary">
-            Go to Checkout
-          </Link>
-        </div>
+        {isStudent && (
+          <div className="em-auth-actions" style={{ marginTop: 0 }}>
+            <Link to="/recommendations" className="em-btn-secondary">
+              AI Recommendations
+            </Link>
+            <Link to="/checkout" className="em-btn-primary">
+              Go to Checkout
+            </Link>
+          </div>
+        )}
       </header>
 
       <div className="em-catalog-toolbar">
@@ -158,17 +160,25 @@ export default function CoursesPage() {
                 <div className="em-catalog-price">
                   ${Number(course.price || 0).toFixed(2)}
                 </div>
-                <div className="em-catalog-actions">
-                  <Link to="/checkout" className="em-btn-primary">
-                    Checkout
-                  </Link>
-                  <Link to="/pricing" className="em-btn-secondary">
-                    Discounts
-                  </Link>
-                  <Link to="/benchmarks" className="em-btn-secondary">
-                    Benchmark
-                  </Link>
-                </div>
+                {hasCardActions && (
+                  <div className="em-catalog-actions">
+                    {isStudent && (
+                      <Link to="/checkout" className="em-btn-primary">
+                        Checkout
+                      </Link>
+                    )}
+                    {canViewDiscounts && (
+                      <Link to="/pricing" className="em-btn-secondary">
+                        Discounts
+                      </Link>
+                    )}
+                    {canViewBenchmarks && (
+                      <Link to="/benchmarks" className="em-btn-secondary">
+                        Benchmark
+                      </Link>
+                    )}
+                  </div>
+                )}
               </div>
             </article>
           ))}

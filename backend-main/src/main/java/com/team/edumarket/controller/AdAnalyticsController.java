@@ -90,4 +90,16 @@ public class AdAnalyticsController {
 
         return ResponseEntity.ok(analyticsRepository.findAllCampaignPerformance());
     }
+
+    @DeleteMapping("/{campaignId}")
+    public ResponseEntity<List<CampaignPerformanceDto>> deleteCampaign(@PathVariable Long campaignId) {
+        int deleted = jdbcTemplate.update(
+                "DELETE FROM campaigns WHERE campaign_id = ?",
+                campaignId
+        );
+        if (deleted == 0) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(analyticsRepository.findAllCampaignPerformance());
+    }
 }
