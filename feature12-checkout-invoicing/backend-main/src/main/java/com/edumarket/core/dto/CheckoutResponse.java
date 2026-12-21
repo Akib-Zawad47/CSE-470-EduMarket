@@ -16,5 +16,7 @@ public record CheckoutResponse(
         BigDecimal totalPaid,
         Integer remainingRewardPoints,
         List<String> validationErrors,
-        List<InvoiceSummaryDto> invoices
+        List<InvoiceSummaryDto> invoices,
+        String gatewayProvider,
+        String intentId
 ) {}

@@ -41,6 +41,22 @@ public class CheckoutController {
         return ResponseEntity.ok(checkoutService.previewCart(request));
     }
 
+    @GetMapping("/gateway/status")
+    public ResponseEntity<GatewayStatusDto> getGatewayStatus(
+            @RequestParam(required = false) String provider,
+            @RequestParam(required = false) String stripeSecretKey,
+            @RequestParam(required = false) String sslStoreId
+    ) {
+        return ResponseEntity.ok(checkoutService.checkGatewayStatus(provider, stripeSecretKey, sslStoreId));
+    }
+
+    @PostMapping("/gateway/intent")
+    public ResponseEntity<PaymentIntentResponse> createPaymentIntent(
+            @RequestBody PaymentIntentRequest request
+    ) {
+        return ResponseEntity.ok(checkoutService.createPaymentIntent(request));
+    }
+
     @PostMapping("/process")
     public ResponseEntity<CheckoutResponse> processCheckout(@RequestBody CheckoutRequest request) {
         return ResponseEntity.ok(checkoutService.processCheckout(request));

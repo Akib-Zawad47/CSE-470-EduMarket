@@ -24,6 +24,16 @@ export const previewCart = async (payload) => {
   return res.data;
 };
 
+export const fetchGatewayStatus = async (params = {}) => {
+  const res = await axios.get(`${CHECKOUT_BASE}/gateway/status`, { params });
+  return res.data;
+};
+
+export const createPaymentIntent = async (payload) => {
+  const res = await axios.post(`${CHECKOUT_BASE}/gateway/intent`, payload);
+  return res.data;
+};
+
 export const processCheckout = async (payload) => {
   const res = await axios.post(`${CHECKOUT_BASE}/process`, payload);
   return res.data;

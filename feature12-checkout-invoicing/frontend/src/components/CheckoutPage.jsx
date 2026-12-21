@@ -3,6 +3,8 @@ import {
   fetchCatalog,
   fetchActivePromotions,
   fetchStudents,
+  fetchGatewayStatus,
+  createPaymentIntent,
   previewCart,
   processCheckout,
   trackFunnelEvent,
@@ -36,26 +38,63 @@ export default function CheckoutPage() {
   const [simulateFailure, setSimulateFailure] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
+  const [checkoutStep, setCheckoutStep] = useState('');
   const [checkoutResult, setCheckoutResult] = useState(null);
+
+  const [gatewayStatus, setGatewayStatus] = useState(null);
+  const [checkingGateway, setCheckingGateway] = useState(false);
+  const [showGatewayConfig, setShowGatewayConfig] = useState(false);
+  const [gatewayProvider, setGatewayProvider] = useState('AUTO');
+  const [stripeSecretKey, setStripeSecretKey] = useState('');
+  const [sslStoreId, setSslStoreId] = useState('');
+  const [sslStorePasswd, setSslStorePasswd] = useState('');
+
+  const checkGatewayConnection = async (providerOverride) => {
+    setCheckingGateway(true);
+    try {
+      const status = await fetchGatewayStatus({
+        provider: providerOverride || gatewayProvider,
+        ...(stripeSecretKey.trim() ? { stripeSecretKey: stripeSecretKey.trim() } : {}),
+        ...(sslStoreId.trim() ? { sslStoreId: sslStoreId.trim() } : {})
+      });
+      setGatewayStatus(status);
+    } catch (err) {
+      setGatewayStatus({
+        connected: false,
+        provider: 'Payment Gateway API',
+        message: err?.response?.data?.message || 'Unable to reach Payment Gateway API.',
+        latencyMs: 0
+      });
+    } finally {
+      setCheckingGateway(false);
+    }
+  };
 
   const loadWorkspaceData = async (preserveStudentId) => {
     setLoadingInitial(true);
     setLoadError('');
     try {
-      const [catalogRes, studentsRes, promosRes] = await Promise.all([
+      const [catalogRes, studentsRes, promosRes, gwStatus] = await Promise.all([
         fetchCatalog(),
         fetchStudents(),
-        fetchActivePromotions()
+        fetchActivePromotions(),
+        fetchGatewayStatus({ provider: gatewayProvider }).catch(() => null)
       ]);
       setCatalog(catalogRes);
       setStudents(studentsRes);
       setPromotions(promosRes);
+      if (gwStatus) {
+        setGatewayStatus(gwStatus);
+      }
 
       if (studentsRes.length > 0) {
-        const targetId = preserveStudentId || String(studentsRes[0].userId);
+        const eligible =
+          studentsRes.find((s) => (s.enrolledCourseIds?.length || 0) < catalogRes.length) ||
+          studentsRes[0];
+        const targetId = preserveStudentId || String(eligible.userId);
         setSelectedStudentId(targetId);
-        const match = studentsRes.find((s) => String(s.userId) === targetId) || studentsRes[0];
-        if (!cardholderName) {
+        const match = studentsRes.find((s) => String(s.userId) === targetId) || eligible;
+        if (!cardholderName || !preserveStudentId) {
           setCardholderName(match.name);
         }
       }
@@ -75,6 +114,10 @@ export default function CheckoutPage() {
 
   const activeStudent = students.find((s) => String(s.userId) === String(selectedStudentId)) || null;
   const enrolledSet = new Set(activeStudent?.enrolledCourseIds || []);
+  const eligibleStudent =
+    students.find((s) => (s.enrolledCourseIds?.length || 0) < catalog.length) || null;
+  const allCoursesEnrolledForActive =
+    Boolean(activeStudent) && catalog.length > 0 && catalog.every((c) => enrolledSet.has(c.courseId));
 
   useEffect(() => {
     if (!selectedStudentId) return;
@@ -107,6 +150,7 @@ export default function CheckoutPage() {
 
   const handleStudentChange = (nextId) => {
     setSelectedStudentId(nextId);
+    setCartCourseIds([]);
     setPointsToRedeem(0);
     setCheckoutResult(null);
     const nextStudent = students.find((s) => String(s.userId) === String(nextId));
@@ -146,11 +190,39 @@ export default function CheckoutPage() {
 
     setSubmitting(true);
     setCheckoutResult(null);
+    setCheckoutStep('Initializing Payment Intent via Gateway API...');
 
     try {
       await Promise.all(
         cartCourseIds.map((cid) => trackFunnelEvent(Number(selectedStudentId), cid, 'CHECKOUT_START'))
       );
+
+      const intent = await createPaymentIntent({
+        studentId: Number(selectedStudentId),
+        courseIds: cartCourseIds,
+        couponCode: appliedCoupon,
+        pointsToRedeem: Number(pointsToRedeem) || 0,
+        paymentMethod,
+        gatewayProvider,
+        stripeSecretKey: stripeSecretKey.trim() || undefined,
+        sslStoreId: sslStoreId.trim() || undefined,
+        sslStorePasswd: sslStorePasswd.trim() || undefined
+      });
+
+      if (!intent.success) {
+        setCheckoutResult({
+          success: false,
+          paymentStatus: intent.status || 'GATEWAY_ERROR',
+          message: intent.message || 'Failed to initialize Payment Gateway API session.',
+          validationErrors: [intent.message || 'Gateway API intent creation failed'],
+          invoices: [],
+          gatewayProvider: intent.provider,
+          intentId: intent.intentId
+        });
+        return;
+      }
+
+      setCheckoutStep(`Authorizing via ${intent.provider}...`);
 
       const response = await processCheckout({
         studentId: Number(selectedStudentId),
@@ -165,7 +237,12 @@ export default function CheckoutPage() {
           cvc,
           walletPhone,
           walletPin,
-          simulateFailure
+          simulateFailure,
+          intentId: intent.intentId,
+          gatewayProvider,
+          stripeSecretKey: stripeSecretKey.trim() || undefined,
+          sslStoreId: sslStoreId.trim() || undefined,
+          sslStorePasswd: sslStorePasswd.trim() || undefined
         }
       });
 
@@ -187,6 +264,7 @@ export default function CheckoutPage() {
       });
     } finally {
       setSubmitting(false);
+      setCheckoutStep('');
     }
   };
 
@@ -218,11 +296,14 @@ export default function CheckoutPage() {
             onChange={(e) => handleStudentChange(e.target.value)}
             disabled={loadingInitial || students.length === 0}
           >
-            {students.map((s) => (
-              <option key={s.userId} value={s.userId}>
-                #{s.userId} — {s.name} ({s.email})
-              </option>
-            ))}
+            {students.map((s) => {
+              const availableCount = Math.max(0, catalog.length - (s.enrolledCourseIds?.length || 0));
+              return (
+                <option key={s.userId} value={s.userId}>
+                  #{s.userId} — {s.name} ({s.email}) · {availableCount > 0 ? `${availableCount} available` : 'All enrolled'}
+                </option>
+              );
+            })}
           </select>
         </div>
 
@@ -240,6 +321,144 @@ export default function CheckoutPage() {
           </div>
         )}
       </div>
+
+      {/* Payment Gateway API Connection Banner */}
+      <div className="student-bar" style={{ marginBottom: '16px', padding: '12px 18px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <span
+            className={`pill ${gatewayStatus?.connected ? 'pill-green' : 'pill-amber'}`}
+          >
+            {gatewayStatus?.connected ? '● API Connected' : '○ Checking Gateway API'}
+          </span>
+          <strong style={{ fontSize: '13px' }}>
+            {gatewayStatus?.provider || 'EduMarket Payment Gateway API'}
+          </strong>
+          {gatewayStatus?.endpoint && (
+            <span style={{ fontSize: '12px', color: '#64748b' }}>
+              {gatewayStatus.endpoint}
+              {gatewayStatus.latencyMs > 0 ? ` · ${gatewayStatus.latencyMs}ms` : ''}
+            </span>
+          )}
+        </div>
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="btn btn-outline"
+            style={{ padding: '6px 12px', fontSize: '12px' }}
+            onClick={() => checkGatewayConnection()}
+            disabled={checkingGateway}
+          >
+            {checkingGateway ? 'Checking...' : 'Test API Connection'}
+          </button>
+          <button
+            type="button"
+            className="btn btn-outline"
+            style={{ padding: '6px 12px', fontSize: '12px' }}
+            onClick={() => setShowGatewayConfig((v) => !v)}
+          >
+            {showGatewayConfig ? 'Hide API Settings' : 'Gateway API Settings'}
+          </button>
+        </div>
+      </div>
+
+      {showGatewayConfig && (
+        <div className="panel-card" style={{ marginBottom: '18px' }}>
+          <h3 style={{ margin: '0 0 8px', fontSize: '15px' }}>
+            Payment Gateway API Provider Configuration
+          </h3>
+          <p style={{ margin: '0 0 12px', fontSize: '12px', color: '#475569' }}>
+            Defaults to the connected EduMarket Payment Gateway REST API. Optionally supply Stripe Sandbox or SSLCommerz Sandbox credentials to route live HTTP requests to external gateways.
+          </p>
+          <div className="form-row" style={{ flexWrap: 'wrap' }}>
+            <select
+              className="form-input"
+              style={{ maxWidth: '240px' }}
+              value={gatewayProvider}
+              onChange={(e) => {
+                setGatewayProvider(e.target.value);
+                checkGatewayConnection(e.target.value);
+              }}
+            >
+              <option value="AUTO">Auto (External if configured, else REST API)</option>
+              <option value="REST_API">EduMarket Payment Gateway REST API</option>
+              <option value="STRIPE">Stripe Sandbox API (Card)</option>
+              <option value="SSLCOMMERZ">SSLCommerz Sandbox API (bKash/Nagad/Rocket/Card)</option>
+            </select>
+
+            {gatewayProvider === 'STRIPE' && (
+              <input
+                className="form-input"
+                type="password"
+                placeholder="Stripe sk_test_... secret key"
+                value={stripeSecretKey}
+                onChange={(e) => setStripeSecretKey(e.target.value)}
+              />
+            )}
+
+            {gatewayProvider === 'SSLCOMMERZ' && (
+              <>
+                <input
+                  className="form-input"
+                  placeholder="SSLCommerz Store ID"
+                  value={sslStoreId}
+                  onChange={(e) => setSslStoreId(e.target.value)}
+                />
+                <input
+                  className="form-input"
+                  type="password"
+                  placeholder="SSLCommerz Store Password"
+                  value={sslStorePasswd}
+                  onChange={(e) => setSslStorePasswd(e.target.value)}
+                />
+              </>
+            )}
+
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => checkGatewayConnection()}
+            >
+              Verify Connection
+            </button>
+          </div>
+          {gatewayStatus?.message && (
+            <div style={{ fontSize: '12px', color: gatewayStatus.connected ? '#065f46' : '#991b1b' }}>
+              {gatewayStatus.message}
+            </div>
+          )}
+        </div>
+      )}
+
+      {allCoursesEnrolledForActive && (
+        <div
+          className="alert alert-warn"
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: '10px',
+            marginBottom: '18px'
+          }}
+        >
+          <span>
+            <strong>{activeStudent.name}</strong> is already enrolled in all {catalog.length} catalog courses, so duplicate purchases are blocked.
+            {eligibleStudent
+              ? ` Switch to ${eligibleStudent.name} to complete a new checkout payment.`
+              : ''}
+          </span>
+          {eligibleStudent && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              style={{ padding: '6px 12px', fontSize: '12px' }}
+              onClick={() => handleStudentChange(String(eligibleStudent.userId))}
+            >
+              Switch to {eligibleStudent.name}
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Active Promotions Strip */}
       {promotions.length > 0 && (
@@ -269,7 +488,9 @@ export default function CheckoutPage() {
             <p style={{ color: '#64748b' }}>No courses found in database.</p>
           ) : (
             <div className="course-grid">
-              {catalog.map((course) => {
+              {[...catalog]
+                .sort((a, b) => Number(enrolledSet.has(a.courseId)) - Number(enrolledSet.has(b.courseId)))
+                .map((course) => {
                 const inCart = cartCourseIds.includes(course.courseId);
                 const alreadyEnrolled = enrolledSet.has(course.courseId);
                 return (
@@ -295,13 +516,24 @@ export default function CheckoutPage() {
 
                     <div className="course-price-row">
                       <span className="price-tag">${Number(course.price).toFixed(2)}</span>
-                      <button
-                        type="button"
-                        className={`btn ${inCart ? 'btn-danger-outline' : 'btn-primary'}`}
-                        onClick={() => toggleCourseInCart(course.courseId)}
-                      >
-                        {inCart ? 'Remove' : alreadyEnrolled ? 'Test Duplicate Add' : '+ Add to Cart'}
-                      </button>
+                      {alreadyEnrolled ? (
+                        <button
+                          type="button"
+                          className="btn btn-outline"
+                          disabled
+                          style={{ opacity: 0.65, cursor: 'not-allowed' }}
+                        >
+                          ✓ Already Enrolled
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className={`btn ${inCart ? 'btn-danger-outline' : 'btn-primary'}`}
+                          onClick={() => toggleCourseInCart(course.courseId)}
+                        >
+                          {inCart ? 'Remove' : '+ Add to Cart'}
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -541,7 +773,7 @@ export default function CheckoutPage() {
                     disabled={submitting || !preview?.valid}
                   >
                     {submitting
-                      ? 'Processing Secure Payment...'
+                      ? checkoutStep || 'Processing Secure Payment...'
                       : `Pay $${Number(preview?.finalTotal || 0).toFixed(2)} & Generate Invoice`}
                   </button>
                 </form>
@@ -560,6 +792,8 @@ export default function CheckoutPage() {
                 {checkoutResult.transactionRef && (
                   <div style={{ fontSize: '12px', marginTop: '6px' }}>
                     Ref: <strong>{checkoutResult.transactionRef}</strong> · {checkoutResult.maskedPaymentSource}
+                    {checkoutResult.gatewayProvider && ` · via ${checkoutResult.gatewayProvider}`}
+                    {checkoutResult.intentId && ` (${checkoutResult.intentId})`}
                   </div>
                 )}
                 {checkoutResult.validationErrors?.length > 0 && (

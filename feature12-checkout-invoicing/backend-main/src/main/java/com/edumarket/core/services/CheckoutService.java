@@ -87,6 +87,38 @@ public class CheckoutService {
         return paymentRepository.findPaymentHistory(studentId);
     }
 
+    public GatewayStatusDto checkGatewayStatus(String provider, String stripeKey, String sslStoreId) {
+        return paymentGatewayService.checkGatewayStatus(provider, stripeKey, sslStoreId);
+    }
+
+    public PaymentIntentResponse createPaymentIntent(PaymentIntentRequest request) {
+        CartPreviewRequest previewReq = new CartPreviewRequest();
+        previewReq.setStudentId(request.getStudentId());
+        previewReq.setCourseIds(request.getCourseIds());
+        previewReq.setCouponCode(request.getCouponCode());
+        previewReq.setPointsToRedeem(request.getPointsToRedeem());
+
+        CartPreviewResponse preview = previewCart(previewReq);
+        if (!preview.valid()) {
+            String err = preview.validationErrors().isEmpty()
+                    ? "Cart validation failed."
+                    : String.join(" ", preview.validationErrors());
+            return new PaymentIntentResponse(false, null, null, "Gateway Validation", "VALIDATION_FAILED",
+                    preview.finalTotal(), "USD", null, 0L, err);
+        }
+
+        return paymentGatewayService.createPaymentIntent(
+                preview.finalTotal(),
+                request.getPaymentMethod(),
+                preview.studentName(),
+                preview.studentEmail(),
+                request.getGatewayProvider(),
+                request.getStripeSecretKey(),
+                request.getSslStoreId(),
+                request.getSslStorePasswd()
+        );
+    }
+
     public FunnelEvent recordFunnelEvent(Long userId, Long courseId, String eventType) {
         if (courseId == null || !courseRepository.existsById(courseId)) {
             throw new IllegalArgumentException("Course not found: " + courseId);
@@ -232,12 +264,19 @@ public class CheckoutService {
                     preview.finalTotal(),
                     preview.availableRewardPoints(),
                     preview.validationErrors(),
-                    List.of()
+                    List.of(),
+                    null,
+                    null
             );
         }
 
         GatewayResult gateway = paymentGatewayService.authorize(
-                request.getPaymentMethod(), request.getPaymentDetails());
+                request.getPaymentMethod(),
+                request.getPaymentDetails(),
+                preview.finalTotal(),
+                preview.studentName(),
+                preview.studentEmail()
+        );
 
         if (!gateway.inputValid()) {
             return new CheckoutResponse(
@@ -253,7 +292,9 @@ public class CheckoutService {
                     preview.finalTotal(),
                     preview.availableRewardPoints(),
                     gateway.validationErrors(),
-                    List.of()
+                    List.of(),
+                    gateway.gatewayProvider(),
+                    gateway.intentId()
             );
         }
 
@@ -274,7 +315,9 @@ public class CheckoutService {
                     BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP),
                     preview.availableRewardPoints(),
                     List.of(gateway.message()),
-                    List.of()
+                    List.of(),
+                    gateway.gatewayProvider(),
+                    gateway.intentId()
             );
         }
 
@@ -332,7 +375,9 @@ public class CheckoutService {
                 preview.finalTotal(),
                 updatedPoints,
                 List.of(),
-                invoiceDtos
+                invoiceDtos,
+                gateway.gatewayProvider(),
+                gateway.intentId()
         );
     }
 
