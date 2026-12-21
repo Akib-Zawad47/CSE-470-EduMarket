@@ -79,7 +79,7 @@ public class RbacAuthService {
         RbacUser user = rbacUserRepository.findByEmailIgnoreCase(request.email().trim())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password."));
 
-        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+        if (!matchesPassword(request.password(), user.getPasswordHash())) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password.");
         }
 
@@ -93,6 +93,16 @@ public class RbacAuthService {
                 workspacePathForRole(user.getRole(), user.getUserId()),
                 permissionsForRole(user.getRole())
         );
+    }
+
+    private boolean matchesPassword(String rawPassword, String storedHash) {
+        if (rawPassword == null || storedHash == null || storedHash.isBlank()) {
+            return false;
+        }
+        if (storedHash.startsWith("$2a$") || storedHash.startsWith("$2b$") || storedHash.startsWith("$2y$")) {
+            return passwordEncoder.matches(rawPassword, storedHash);
+        }
+        return rawPassword.equals(storedHash);
     }
 
     @Transactional(readOnly = true)

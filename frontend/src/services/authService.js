@@ -1,4 +1,6 @@
-const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/api";
+import { API_BASE_URL } from "./apiClient";
+
+const API_BASE = `${API_BASE_URL}/api`;
 const TOKEN_KEY = "edumarket_auth_token";
 
 export function getStoredToken() {

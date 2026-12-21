@@ -29,4 +29,14 @@ public class ReportController {
                 .contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
                 .body(csvBytes);
     }
+
+    @GetMapping("/campaign/{id}/export/pdf")
+    public ResponseEntity<byte[]> exportCampaignAuditPdf(@PathVariable Long id) {
+        byte[] pdfBytes = reportService.generateCampaignAuditPdf(id);
+
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"campaign_" + id + "_audit_report.pdf\"")
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(pdfBytes);
+    }
 }

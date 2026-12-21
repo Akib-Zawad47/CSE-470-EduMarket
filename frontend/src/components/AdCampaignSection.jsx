@@ -45,6 +45,10 @@ export default function AdCampaignSection({
     window.open(`${API_BASE_URL}/api/v1/reports/campaign/${campaignId}/export`, '_blank');
   };
 
+  const handleExportPdf = (campaignId) => {
+    window.open(`${API_BASE_URL}/api/v1/reports/campaign/${campaignId}/export/pdf`, '_blank');
+  };
+
   const handleCreateCampaign = async (e) => {
     e.preventDefault();
     setCampaignMsg({ type: '', text: '' });
@@ -431,22 +435,39 @@ export default function AdCampaignSection({
                         {Number(c.roiPercent || 0).toFixed(2)}%
                       </span>
                     </td>
-                    <td style={{ padding: '10px' }}>
-                      <button
-                        onClick={() => handleExportCsv(c.campaignId)}
-                        style={{
-                          padding: '6px 12px',
-                          background: '#0f172a',
-                          color: '#fff',
-                          border: 'none',
-                          borderRadius: '6px',
-                          cursor: 'pointer',
-                          fontSize: '12px',
-                          fontWeight: 500
-                        }}
-                      >
-                        Export CSV
-                      </button>
+                    <td style={{ padding: '10px', whiteSpace: 'nowrap' }}>
+                      <div style={{ display: 'flex', gap: '6px' }}>
+                        <button
+                          onClick={() => handleExportCsv(c.campaignId)}
+                          style={{
+                            padding: '6px 10px',
+                            background: '#0f172a',
+                            color: '#fff',
+                            border: 'none',
+                            borderRadius: '6px',
+                            cursor: 'pointer',
+                            fontSize: '12px',
+                            fontWeight: 500
+                          }}
+                        >
+                          Export CSV
+                        </button>
+                        <button
+                          onClick={() => handleExportPdf(c.campaignId)}
+                          style={{
+                            padding: '6px 10px',
+                            background: '#4f46e5',
+                            color: '#fff',
+                            border: 'none',
+                            borderRadius: '6px',
+                            cursor: 'pointer',
+                            fontSize: '12px',
+                            fontWeight: 600
+                          }}
+                        >
+                          Export PDF
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}

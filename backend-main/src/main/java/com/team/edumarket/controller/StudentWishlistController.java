@@ -2,6 +2,7 @@ package com.team.edumarket.controller;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -14,9 +15,11 @@ import java.util.Map;
 public class StudentWishlistController {
 
     private final JdbcTemplate jdbc;
+    private final PasswordEncoder passwordEncoder;
 
-    public StudentWishlistController(JdbcTemplate jdbc) {
+    public StudentWishlistController(JdbcTemplate jdbc, PasswordEncoder passwordEncoder) {
         this.jdbc = jdbc;
+        this.passwordEncoder = passwordEncoder;
     }
 
     public record AuthRequest(String email, String password, String name, String major, String level) {}
@@ -38,26 +41,40 @@ public class StudentWishlistController {
         String email = req.email() == null ? "" : req.email().trim();
         String pass = req.password() == null ? "" : req.password().trim();
         String sql = """
-                SELECT u.user_id, u.name, u.email, u.role, COALESCE(s.major, 'CSE') AS major,
+                SELECT u.user_id, u.name, u.email, u.role, u.password_hash, COALESCE(s.major, 'CSE') AS major,
                        COALESCE(s.level, 'Undergraduate') AS level, COALESCE(s.reward_points, 0) AS reward_points
                 FROM users u
                 LEFT JOIN students s ON s.user_id = u.user_id
-                WHERE u.email = ? AND u.password_hash = ?
+                WHERE LOWER(u.email) = LOWER(?)
                 """;
-        List<StudentDto> rows = jdbc.query(sql, (rs, n) -> new StudentDto(
-                rs.getLong("user_id"),
-                rs.getString("name"),
-                rs.getString("email"),
-                rs.getString("major"),
-                rs.getString("level"),
-                rs.getInt("reward_points"),
-                rs.getString("role")
-        ), email, pass);
+        record AuthRow(StudentDto dto, String passwordHash) {}
+        List<AuthRow> rows = jdbc.query(sql, (rs, n) -> new AuthRow(
+                new StudentDto(
+                        rs.getLong("user_id"),
+                        rs.getString("name"),
+                        rs.getString("email"),
+                        rs.getString("major"),
+                        rs.getString("level"),
+                        rs.getInt("reward_points"),
+                        rs.getString("role")
+                ),
+                rs.getString("password_hash")
+        ), email);
 
-        if (rows.isEmpty()) {
+        if (rows.isEmpty() || !matchesPassword(pass, rows.get(0).passwordHash())) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid Email ID or Password");
         }
-        return rows.get(0);
+        return rows.get(0).dto();
+    }
+
+    private boolean matchesPassword(String rawPassword, String storedHash) {
+        if (rawPassword == null || storedHash == null || storedHash.isBlank()) {
+            return false;
+        }
+        if (storedHash.startsWith("$2a$") || storedHash.startsWith("$2b$") || storedHash.startsWith("$2y$")) {
+            return passwordEncoder.matches(rawPassword, storedHash);
+        }
+        return rawPassword.equals(storedHash);
     }
 
     @PostMapping("/student-portal/register")
@@ -73,12 +90,14 @@ public class StudentWishlistController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Email ID and password are required");
         }
 
+        String encodedPass = passwordEncoder.encode(pass);
+
         Long userId = jdbc.queryForObject("""
                 INSERT INTO users (name, email, password_hash, role)
                 VALUES (?, ?, ?, 'STUDENT')
                 ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash, name = EXCLUDED.name
                 RETURNING user_id
-                """, Long.class, name, email, pass);
+                """, Long.class, name, email, encodedPass);
 
         jdbc.update("""
                 INSERT INTO students (user_id, major, level, reward_points)

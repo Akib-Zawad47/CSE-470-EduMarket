@@ -193,11 +193,15 @@ CREATE TABLE campaigns (
 );
 
 CREATE TABLE social_posts (
-    post_id      BIGSERIAL PRIMARY KEY,
-    campaign_id  BIGINT NOT NULL REFERENCES campaigns (campaign_id) ON DELETE CASCADE,
-    platform     VARCHAR(30) NOT NULL,
-    schedule_at  TIMESTAMP,
-    publish_at   TIMESTAMP
+    post_id         BIGSERIAL PRIMARY KEY,
+    campaign_id     BIGINT REFERENCES campaigns (campaign_id) ON DELETE SET NULL,
+    course_title    VARCHAR(200),
+    platform        VARCHAR(30) NOT NULL,
+    content         TEXT NOT NULL,
+    hashtags        VARCHAR(255),
+    scheduled_time  TIMESTAMP,
+    status          VARCHAR(20) NOT NULL DEFAULT 'SCHEDULED',
+    published_time  TIMESTAMP
 );
 
 -- Multivalued attribute "Content" from the EER (text / image / link ...)
@@ -254,6 +258,41 @@ CREATE TABLE notifications (
     message          TEXT NOT NULL,
     is_read          BOOLEAN NOT NULL DEFAULT FALSE,
     created_at       TIMESTAMP NOT NULL DEFAULT now()
+);
+
+CREATE TABLE notification_broadcasts (
+    broadcast_id      BIGSERIAL PRIMARY KEY,
+    type              VARCHAR(30) NOT NULL,
+    title             VARCHAR(200) NOT NULL,
+    message           TEXT NOT NULL,
+    course_id         BIGINT REFERENCES courses (course_id) ON DELETE SET NULL,
+    promotion_id      BIGINT REFERENCES promotions (promotion_id) ON DELETE SET NULL,
+    segment_id        BIGINT REFERENCES segments (segment_id) ON DELETE SET NULL,
+    interest_field    VARCHAR(100),
+    session_time      TIMESTAMP,
+    send_email        BOOLEAN NOT NULL DEFAULT TRUE,
+    status            VARCHAR(20) NOT NULL DEFAULT 'SCHEDULED',
+    scheduled_at      TIMESTAMP NOT NULL DEFAULT now(),
+    sent_at           TIMESTAMP,
+    recipients_count  INT NOT NULL DEFAULT 0,
+    emails_sent       INT NOT NULL DEFAULT 0,
+    emails_failed     INT NOT NULL DEFAULT 0,
+    source_type       VARCHAR(30),
+    source_id         BIGINT,
+    created_by        BIGINT REFERENCES users (user_id) ON DELETE SET NULL,
+    created_at        TIMESTAMP NOT NULL DEFAULT now()
+);
+
+CREATE UNIQUE INDEX uq_notification_broadcasts_source
+    ON notification_broadcasts (source_type, source_id)
+    WHERE source_type IS NOT NULL AND source_id IS NOT NULL;
+
+CREATE TABLE wishlists (
+    wishlist_id  BIGSERIAL PRIMARY KEY,
+    student_id   BIGINT NOT NULL REFERENCES students (user_id) ON DELETE CASCADE,
+    course_id    BIGINT NOT NULL REFERENCES courses (course_id) ON DELETE CASCADE,
+    added_at     TIMESTAMP NOT NULL DEFAULT now(),
+    UNIQUE (student_id, course_id)
 );
 
 -- ---------------------------------------------------------------

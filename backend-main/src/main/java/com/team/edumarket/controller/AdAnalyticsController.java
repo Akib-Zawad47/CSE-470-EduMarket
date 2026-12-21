@@ -35,13 +35,24 @@ public class AdAnalyticsController {
         String objective = body.getOrDefault("objective", "CONVERSIONS").toString();
         double budget = Double.parseDouble(body.get("budget").toString());
 
+        Long adminId;
+        if (body.get("adminId") != null && !body.get("adminId").toString().isBlank()) {
+            adminId = Long.parseLong(body.get("adminId").toString());
+        } else {
+            List<Long> admins = jdbcTemplate.query(
+                    "SELECT user_id FROM admins ORDER BY user_id ASC LIMIT 1",
+                    (rs, rowNum) -> rs.getLong("user_id")
+            );
+            adminId = admins.isEmpty() ? 1L : admins.get(0);
+        }
+
         Long newId = jdbcTemplate.queryForObject(
                 """
-                INSERT INTO campaigns (campaign_name, objective, budget, start_date, end_date)
-                VALUES (?, ?, ?, ?, ?) RETURNING campaign_id
+                INSERT INTO campaigns (admin_id, campaign_name, objective, budget, start_date, end_date)
+                VALUES (?, ?, ?, ?, ?, ?) RETURNING campaign_id
                 """,
                 Long.class,
-                name, objective, budget, Date.valueOf(LocalDate.now()), Date.valueOf(LocalDate.now().plusDays(30))
+                adminId, name, objective, budget, Date.valueOf(LocalDate.now()), Date.valueOf(LocalDate.now().plusDays(30))
         );
 
         jdbcTemplate.update(

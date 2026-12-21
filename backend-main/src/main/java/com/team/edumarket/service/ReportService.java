@@ -11,9 +11,12 @@ import java.util.List;
 public class ReportService {
 
     private final AnalyticsRepository analyticsRepository;
+    private final PdfCampaignReportGenerator pdfCampaignReportGenerator;
 
-    public ReportService(AnalyticsRepository analyticsRepository) {
+    public ReportService(AnalyticsRepository analyticsRepository,
+                         PdfCampaignReportGenerator pdfCampaignReportGenerator) {
         this.analyticsRepository = analyticsRepository;
+        this.pdfCampaignReportGenerator = pdfCampaignReportGenerator;
     }
 
     public String generateCampaignAuditCsv(Long campaignId) {
@@ -52,6 +55,14 @@ public class ReportService {
         }
 
         return csv.toString();
+    }
+
+    public byte[] generateCampaignAuditPdf(Long campaignId) {
+        CampaignPerformanceDto campaign = analyticsRepository.findCampaignPerformanceById(campaignId)
+                .orElseThrow(() -> new IllegalArgumentException("Campaign not found: " + campaignId));
+
+        List<CampaignAuditLogDto> logs = analyticsRepository.findAuditLogsByCampaignId(campaignId);
+        return pdfCampaignReportGenerator.generateCampaignAuditPdf(campaign, logs);
     }
 
     private String escapeCsv(String value) {

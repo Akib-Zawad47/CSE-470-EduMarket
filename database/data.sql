@@ -112,14 +112,9 @@ INSERT INTO affiliate_clicks (affiliate_id, course_id, enrollment_id, source) VA
 INSERT INTO campaigns (campaign_id, admin_id, campaign_name, objective, budget, start_date, end_date) VALUES
  (1, 1, 'Winter Enrollment Drive', 'Increase web dev enrollments', 50000.00, CURRENT_DATE - 14, CURRENT_DATE + 16);
 
-INSERT INTO social_posts (post_id, campaign_id, platform, schedule_at, publish_at) VALUES
- (1, 1, 'Facebook',  now() - interval '10 days', now() - interval '10 days'),
- (2, 1, 'Instagram', now() + interval '2 days',  NULL);
-INSERT INTO social_post_contents (post_id, content_type, content) VALUES
- (1, 'TEXT',  'Early-bird offer on Full-Stack Web Development!'),
- (1, 'IMAGE', 'https://example.com/banner1.png'),
- (2, 'TEXT',  'Last week to grab the winter discount.'),
- (2, 'LINK',  'https://example.com/web-dev-bootcamp');
+INSERT INTO social_posts (post_id, campaign_id, course_title, platform, content, hashtags, scheduled_time, status, published_time) VALUES
+ (1, 1, 'Full-Stack Web Development', 'FACEBOOK',  'Early-bird offer on Full-Stack Web Development!', '#EduMarket #WebDev', now() - interval '10 days', 'PUBLISHED', now() - interval '10 days'),
+ (2, 1, 'Full-Stack Web Development', 'INSTAGRAM', 'Last week to grab the winter discount.', '#EduMarket #WinterSale', now() + interval '2 days', 'SCHEDULED', NULL);
 
 INSERT INTO ad_metrics (campaign_id, impressions, clicks, conversions, ad_spend, revenue, recorded_at) VALUES
  (1, 12000, 540, 18, 8000.00, 20500.00, now() - interval '7 days'),
@@ -148,6 +143,11 @@ INSERT INTO chat_sessions (session_id, user_id, title) VALUES (1, 6, 'Choosing a
 INSERT INTO chat_messages (session_id, sender_type, content) VALUES
  (1, 'USER', 'What are the prerequisites for Machine Learning Basics?'),
  (1, 'BOT',  'You should know basic Python. Python for Data Science is a good first step.');
+
+-- WISHLISTS
+INSERT INTO wishlists (student_id, course_id) VALUES
+ (4, 2),
+ (4, 4);
 
 -- RECOMMENDATIONS + COMPETITOR PRICES
 INSERT INTO recommendations (student_id, course_id, score) VALUES

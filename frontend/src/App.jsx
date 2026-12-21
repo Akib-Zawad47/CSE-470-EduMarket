@@ -29,8 +29,12 @@ import CheckoutPage from './pages/CheckoutPage';
 import InvoicesPage from './pages/InvoicesPage';
 import NotificationCenterPage from './pages/NotificationCenterPage';
 import StudentPortalPage from './pages/StudentPortalPage';
+import LoginPage from './pages/LoginPage';
+import RegisterPage from './pages/RegisterPage';
+import ProfilePage from './pages/ProfilePage';
+import CoursesPage from './pages/CoursesPage';
+import ChatbotPage from './pages/ChatbotPage';
 import BuilderRoleGuard from './components/BuilderRoleGuard';
-import { API_BASE_URL } from './services/apiClient';
 import './App.css';
 import './styles/unifiedTheme.css';
 
@@ -180,6 +184,36 @@ function NavIcon({ name }) {
           <path d="m9 12 2 2 4-4" />
         </svg>
       );
+    case 'book':
+      return (
+        <svg {...props}>
+          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+        </svg>
+      );
+    case 'user':
+      return (
+        <svg {...props}>
+          <circle cx="12" cy="8" r="4" />
+          <path d="M4 20a8 8 0 0 1 16 0" />
+        </svg>
+      );
+    case 'login':
+      return (
+        <svg {...props}>
+          <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+          <path d="m10 17 5-5-5-5" />
+          <path d="M15 12H3" />
+        </svg>
+      );
+    case 'userPlus':
+      return (
+        <svg {...props}>
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M19 8v6M16 11h6" />
+        </svg>
+      );
     default:
       return null;
   }
@@ -190,7 +224,8 @@ const NAV_SECTIONS = [
     label: 'Overview',
     items: [
       { to: '/', label: 'Home Dashboard', icon: 'home', end: true },
-      { external: true, path: '/chatbot.html', label: 'EduBot AI Chatbot', icon: 'bot' },
+      { to: '/courses', label: 'Courses Catalog', icon: 'book' },
+      { to: '/chatbot', label: 'EduBot AI Chatbot', icon: 'bot' },
     ],
   },
   {
@@ -225,7 +260,12 @@ const NAV_SECTIONS = [
   },
   {
     label: 'Account',
-    items: [{ to: '/workspace', label: 'RBAC Workspace', icon: 'shield' }],
+    items: [
+      { to: '/workspace', label: 'RBAC Workspace', icon: 'shield' },
+      { to: '/profile', label: 'My Profile', icon: 'user' },
+      { to: '/login', label: 'Sign In', icon: 'login', guestOnly: true },
+      { to: '/register', label: 'Register', icon: 'userPlus', guestOnly: true },
+    ],
   },
 ];
 
@@ -233,6 +273,12 @@ const HOME_GROUPS = [
   {
     title: 'Learning & Students',
     cards: [
+      {
+        to: '/courses',
+        badge: 'Catalog',
+        title: 'Courses Catalog',
+        description: 'Search, filter by level, sort courses, and jump to checkout, coupons, or benchmarks.',
+      },
       {
         to: '/student-portal',
         badge: 'Student Portal',
@@ -339,17 +385,34 @@ const HOME_GROUPS = [
     title: 'Account & AI Assistant',
     cards: [
       {
+        to: '/login',
+        badge: 'Auth',
+        title: 'Sign In',
+        description: 'Sign in with your EduMarket account or use one-click seeded demo credentials.',
+      },
+      {
+        to: '/register',
+        badge: 'Auth',
+        title: 'Register Account',
+        description: 'Create a Student, Instructor, Affiliate, or Admin account with role-scoped access.',
+      },
+      {
+        to: '/profile',
+        badge: 'Account',
+        title: 'My Profile',
+        description: 'Review your account info, assigned RBAC role, permissions, and quick shortcuts.',
+      },
+      {
         to: '/workspace',
         badge: 'RBAC',
         title: 'Role Workspaces & Auth',
-        description: 'Sign in, register, and test isolated role-scoped workspaces.',
+        description: 'Test isolated role-scoped workspaces and permission boundaries.',
       },
       {
-        external: true,
-        path: '/chatbot.html',
-        badge: 'AI Assistant',
-        title: 'EduBot Chatbot',
-        description: 'Open the Spring Boot hosted AI advisor chatbot in a new tab.',
+        to: '/chatbot',
+        badge: 'Feature 6',
+        title: 'EduBot AI Chatbot',
+        description: 'Chat with the in-app Spring AI + Gemini course advisor.',
       },
     ],
   },
@@ -357,6 +420,11 @@ const HOME_GROUPS = [
 
 function getPageMeta(pathname) {
   if (pathname === '/') return { section: 'Overview', title: 'Home Dashboard' };
+  if (pathname === '/login') return { section: 'Account', title: 'Sign In' };
+  if (pathname === '/register') return { section: 'Account', title: 'Register Account' };
+  if (pathname === '/profile') return { section: 'Account', title: 'My Profile' };
+  if (pathname === '/courses') return { section: 'Overview', title: 'Courses Catalog' };
+  if (pathname === '/chatbot') return { section: 'Overview', title: 'EduBot AI Chatbot' };
   if (pathname.startsWith('/instructors/')) return { section: 'Learning & Students', title: 'Instructor Portfolio' };
   if (pathname === '/instructors') return { section: 'Learning & Students', title: 'Instructors' };
   if (pathname.startsWith('/builder/new')) return { section: 'Growth & Marketing', title: 'New Landing Page' };
@@ -402,33 +470,16 @@ function HomePage() {
             <span className="em-home-section-count">{group.cards.length} modules</span>
           </div>
           <div className="em-home-grid">
-            {group.cards.map((card) =>
-              card.external ? (
-                <a
-                  key={card.title}
-                  href={`${API_BASE_URL}${card.path}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="em-home-card"
-                >
-                  <div className="em-home-card-top">
-                    <span className="em-home-badge">{card.badge}</span>
-                    <span className="em-home-arrow" aria-hidden="true">&#8599;</span>
-                  </div>
-                  <h3>{card.title}</h3>
-                  <p>{card.description}</p>
-                </a>
-              ) : (
-                <Link key={card.to} to={card.to} className="em-home-card">
-                  <div className="em-home-card-top">
-                    <span className="em-home-badge">{card.badge}</span>
-                    <span className="em-home-arrow" aria-hidden="true">&rarr;</span>
-                  </div>
-                  <h3>{card.title}</h3>
-                  <p>{card.description}</p>
-                </Link>
-              )
-            )}
+            {group.cards.map((card) => (
+              <Link key={card.to} to={card.to} className="em-home-card">
+                <div className="em-home-card-top">
+                  <span className="em-home-badge">{card.badge}</span>
+                  <span className="em-home-arrow" aria-hidden="true">&rarr;</span>
+                </div>
+                <h3>{card.title}</h3>
+                <p>{card.description}</p>
+              </Link>
+            ))}
           </div>
         </section>
       ))}
@@ -439,7 +490,7 @@ function HomePage() {
 function AppRoutes() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated, user, logout } = useAuth();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const isStandalonePublicPage = pathname.startsWith('/builder/view/');
@@ -493,22 +544,9 @@ function AppRoutes() {
           {NAV_SECTIONS.map((section) => (
             <div key={section.label} className="em-nav-group">
               <div className="em-nav-group-label">{section.label}</div>
-              {section.items.map((item) =>
-                item.external ? (
-                  <a
-                    key={item.label}
-                    href={`${API_BASE_URL}${item.path}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="em-nav-link"
-                  >
-                    <span className="em-nav-icon">
-                      <NavIcon name={item.icon} />
-                    </span>
-                    <span>{item.label}</span>
-                    <span className="em-nav-ext" aria-hidden="true">&#8599;</span>
-                  </a>
-                ) : (
+              {section.items
+                .filter((item) => !item.guestOnly || !isAuthenticated)
+                .map((item) => (
                   <NavLink
                     key={item.to}
                     to={item.to}
@@ -522,14 +560,13 @@ function AppRoutes() {
                     </span>
                     <span>{item.label}</span>
                   </NavLink>
-                )
-              )}
+                ))}
             </div>
           ))}
         </nav>
 
         <div className="em-sidebar-footer">
-          <Link to="/workspace" className="em-sidebar-user">
+          <Link to={isAuthenticated ? '/profile' : '/login'} className="em-sidebar-user">
             <span className="em-user-avatar">{userInitial}</span>
             <span className="em-user-meta">
               <span className="em-user-name">
@@ -572,26 +609,49 @@ function AppRoutes() {
           </div>
 
           <div className="em-topbar-right">
-            <NavLink
-              to="/workspace"
-              className={({ isActive }) =>
-                `em-auth-pill${isActive ? ' active' : ''}`
-              }
-            >
-              <span
-                className={`em-auth-dot${isAuthenticated && user ? ' online' : ''}`}
-                aria-hidden="true"
-              />
-              {isAuthenticated && user
-                ? `${user.name} · ${user.role}`
-                : 'Sign In / Workspace'}
-            </NavLink>
+            {isAuthenticated && user ? (
+              <>
+                <NavLink
+                  to="/profile"
+                  className={({ isActive }) =>
+                    `em-auth-pill${isActive ? ' active' : ''}`
+                  }
+                >
+                  <span className="em-auth-dot online" aria-hidden="true" />
+                  {`${user.name} · ${user.role}`}
+                </NavLink>
+                <button
+                  type="button"
+                  className="em-topbar-btn"
+                  onClick={() => {
+                    logout();
+                    navigate('/login');
+                  }}
+                >
+                  Sign Out
+                </button>
+              </>
+            ) : (
+              <>
+                <Link to="/login" className="em-topbar-btn">
+                  Sign In
+                </Link>
+                <Link to="/register" className="em-topbar-btn em-topbar-btn-primary">
+                  Register
+                </Link>
+              </>
+            )}
           </div>
         </header>
 
         <main className="em-content">
           <Routes>
             <Route path="/" element={<HomePage />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/profile" element={<ProfilePage />} />
+            <Route path="/courses" element={<CoursesPage />} />
+            <Route path="/chatbot" element={<ChatbotPage />} />
             <Route
               path="/recommendations"
               element={<CourseRecommendationsPage onBack={() => navigate('/')} />}
