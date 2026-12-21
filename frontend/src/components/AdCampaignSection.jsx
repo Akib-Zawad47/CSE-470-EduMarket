@@ -170,7 +170,7 @@ export default function AdCampaignSection({
   };
 
   return (
-    <section style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: '10px', padding: '20px', marginTop: '28px' }}>
+    <section style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '20px', marginTop: '24px', boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
         <div>
           <h2 style={{ margin: 0 }}>Ad Campaign Tracking & Audit Reports</h2>
@@ -250,7 +250,7 @@ export default function AdCampaignSection({
             disabled={creatingCampaign}
             style={{
               padding: '7px 14px',
-              background: '#2563eb',
+              background: '#4f46e5',
               color: '#fff',
               border: 'none',
               borderRadius: '6px',
@@ -436,7 +436,7 @@ export default function AdCampaignSection({
                         onClick={() => handleExportCsv(c.campaignId)}
                         style={{
                           padding: '6px 12px',
-                          background: '#111827',
+                          background: '#0f172a',
                           color: '#fff',
                           border: 'none',
                           borderRadius: '6px',

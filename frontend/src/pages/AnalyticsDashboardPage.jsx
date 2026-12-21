@@ -106,16 +106,16 @@ export default function AnalyticsDashboardPage() {
   const totalEvents = chartSeries.reduce((sum, s) => sum + Number(s.count || 0), 0);
 
   return (
-    <div style={{ maxWidth: '1180px', margin: '0 auto', padding: '28px 24px 48px', fontFamily: 'system-ui, -apple-system, sans-serif' }}>
+    <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '28px 24px 48px', fontFamily: 'var(--em-font)' }}>
       <header style={{ marginBottom: '24px' }}>
-        <h1 style={{ margin: '0 0 6px', fontSize: '28px', color: '#0f172a' }}>Growth &amp; Funnel Analytics</h1>
-        <p style={{ margin: 0, color: '#475569', fontSize: '14px' }}>
+        <h1 style={{ margin: '0 0 6px', fontSize: '26px', fontWeight: 700, color: '#0f172a', letterSpacing: '-0.02em' }}>Growth &amp; Funnel Analytics</h1>
+        <p style={{ margin: 0, color: '#64748b', fontSize: '14px' }}>
           Features 2, 3, 17, 18 &amp; 19 — Trending courses, conversion funnel drop-off, ad ROI, CSV audit exports, and multi-channel social auto-poster.
         </p>
       </header>
 
       {/* Feature 17: Trending Courses */}
-      <section style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: '10px', padding: '20px', marginBottom: '24px' }}>
+      <section style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '20px', marginBottom: '24px', boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)' }}>
         <h2 style={{ margin: '0 0 14px' }}>Trending Courses (Last 7 Days)</h2>
         {trending.length === 0 ? (
           <p style={{ color: '#6b7280' }}>No trending data available yet.</p>
@@ -141,7 +141,7 @@ export default function AnalyticsDashboardPage() {
                     <td style={{ padding: '10px' }}>{course.searches7d}</td>
                     <td style={{ padding: '10px' }}>{course.purchases7d}</td>
                     <td style={{ padding: '10px' }}>
-                      <span style={{ background: '#dbeafe', color: '#1e40af', padding: '4px 10px', borderRadius: '999px', fontWeight: 600 }}>
+                      <span style={{ background: '#eef2ff', color: '#4f46e5', border: '1px solid #c7d2fe', padding: '4px 10px', borderRadius: '999px', fontWeight: 600 }}>
                         {course.trendScore} pts
                       </span>
                     </td>
@@ -154,7 +154,7 @@ export default function AnalyticsDashboardPage() {
       </section>
 
       {/* Feature 18: Course Funnel Drop-Off */}
-      <section style={{ background: '#fff', border: '1px solid #e5e7eb', borderRadius: '10px', padding: '20px' }}>
+      <section style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '20px', boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '16px' }}>
           <div>
             <h2 style={{ margin: 0 }}>Course Funnel Drop-Off Analysis</h2>
@@ -223,7 +223,7 @@ export default function AnalyticsDashboardPage() {
                 <Tooltip />
                 <Bar dataKey="count" radius={[6, 6, 0, 0]}>
                   {chartSeries.map((entry) => (
-                    <Cell key={entry.rawStage} fill={STAGE_COLORS[entry.rawStage] || '#3b82f6'} />
+                    <Cell key={entry.rawStage} fill={STAGE_COLORS[entry.rawStage] || '#4f46e5'} />
                   ))}
                 </Bar>
               </BarChart>

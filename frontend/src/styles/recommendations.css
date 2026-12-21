@@ -1,0 +1,273 @@
+/* ==========================================================================
+   EduMarket Course Recommendations (.rec-*)
+   Replaces uninstalled Tailwind utility classes with cohesive Indigo-Slate UI
+   ========================================================================== */
+
+.rec-page {
+  max-width: var(--em-container);
+  margin: 0 auto;
+  padding: 28px 24px 56px;
+  font-family: var(--em-font);
+  color: var(--em-text);
+}
+
+.rec-embedded {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 24px;
+  font-family: var(--em-font);
+  color: var(--em-text);
+}
+
+.rec-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 18px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--em-border);
+}
+
+.rec-title {
+  margin: 0;
+  font-size: 1.65rem;
+  font-weight: 700;
+  color: var(--em-text);
+  letter-spacing: -0.02em;
+}
+
+.rec-subtitle {
+  margin: 6px 0 0;
+  font-size: 0.9rem;
+  color: var(--em-text-muted);
+}
+
+.rec-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.rec-search-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--em-surface);
+  border: 1px solid var(--em-border);
+  border-radius: var(--em-radius-sm);
+  padding: 5px 6px 5px 12px;
+  box-shadow: var(--em-shadow-xs);
+}
+
+.rec-search-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--em-text-secondary);
+  white-space: nowrap;
+}
+
+.rec-search-input {
+  width: 72px;
+  padding: 6px 8px;
+  border: 1px solid var(--em-border-strong);
+  border-radius: var(--em-radius-xs);
+  font-size: 0.875rem;
+  color: var(--em-text);
+  background: var(--em-bg);
+}
+
+.rec-search-input:focus {
+  outline: none;
+  border-color: var(--em-primary);
+  box-shadow: 0 0 0 3px var(--em-primary-ring);
+}
+
+.rec-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 7px 14px;
+  border: none;
+  border-radius: var(--em-radius-xs);
+  background: var(--em-primary);
+  color: #ffffff;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--em-transition), transform var(--em-transition);
+  text-decoration: none;
+}
+
+.rec-btn-primary:hover {
+  background: var(--em-primary-hover);
+  transform: translateY(-1px);
+}
+
+.rec-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 14px;
+  border: 1px solid var(--em-border-strong);
+  border-radius: var(--em-radius-sm);
+  background: var(--em-surface);
+  color: var(--em-text-secondary);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--em-shadow-xs);
+  transition: background var(--em-transition), border-color var(--em-transition);
+}
+
+.rec-btn-secondary:hover {
+  background: var(--em-surface-muted);
+  border-color: var(--em-primary-border);
+  color: var(--em-primary);
+}
+
+.rec-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.rec-grid-compact {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.rec-card {
+  background: var(--em-surface);
+  border: 1px solid var(--em-border);
+  border-radius: var(--em-radius-md);
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  box-shadow: var(--em-shadow-xs);
+  transition: transform var(--em-transition), box-shadow var(--em-transition), border-color var(--em-transition);
+}
+
+.rec-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--em-primary-border);
+  box-shadow: var(--em-shadow-hover);
+}
+
+.rec-card-badges {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.rec-match-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: var(--em-radius-full);
+  background: var(--em-success-soft);
+  color: #065f46;
+  border: 1px solid #a7f3d0;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.rec-level-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: var(--em-radius-xs);
+  background: var(--em-primary-soft);
+  color: var(--em-primary);
+  border: 1px solid var(--em-primary-border);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.rec-card-title {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--em-text);
+  line-height: 1.35;
+}
+
+.rec-card-desc {
+  margin: 8px 0 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--em-text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.rec-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--em-surface-muted);
+}
+
+.rec-price {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--em-primary);
+}
+
+.rec-state-card {
+  background: var(--em-surface);
+  border: 1px solid var(--em-border);
+  border-radius: var(--em-radius-md);
+  padding: 36px 24px;
+  text-align: center;
+  color: var(--em-text-muted);
+  box-shadow: var(--em-shadow-xs);
+}
+
+.rec-state-error {
+  background: var(--em-danger-soft);
+  border: 1px solid #fecaca;
+  border-radius: var(--em-radius-md);
+  padding: 20px 24px;
+  text-align: center;
+  color: #991b1b;
+}
+
+.rec-state-error-title {
+  margin: 0 0 4px;
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.rec-state-error-text {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+@media (max-width: 1024px) {
+  .rec-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .rec-page {
+    padding: 20px 16px 40px;
+  }
+
+  .rec-grid,
+  .rec-grid-compact {
+    grid-template-columns: 1fr;
+  }
+}

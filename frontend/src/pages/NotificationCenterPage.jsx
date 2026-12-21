@@ -34,11 +34,11 @@ const STATUS_STYLE = {
   CANCELLED: { background: '#e5e7eb', color: '#374151' }
 };
 
-const card = { background: '#fff', border: '1px solid #e5e7eb', borderRadius: '10px', padding: '20px', marginBottom: '24px' };
-const input = { padding: '8px 10px', border: '1px solid #d1d5db', borderRadius: '6px', fontSize: '14px', width: '100%', boxSizing: 'border-box' };
-const label = { display: 'block', fontWeight: 600, fontSize: '13px', color: '#374151', marginBottom: '4px' };
-const btn = (bg, color = '#fff') => ({ background: bg, color, border: 'none', borderRadius: '6px', padding: '9px 16px', fontWeight: 600, cursor: 'pointer', fontSize: '14px' });
-const smallBtn = { background: '#fff', border: '1px solid #d1d5db', borderRadius: '6px', padding: '4px 10px', cursor: 'pointer', fontSize: '12px', marginRight: '6px' };
+const card = { background: '#fff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '20px', marginBottom: '24px', boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)' };
+const input = { padding: '8px 10px', border: '1px solid #cbd5e1', borderRadius: '8px', fontSize: '14px', width: '100%', boxSizing: 'border-box' };
+const label = { display: 'block', fontWeight: 600, fontSize: '13px', color: '#334155', marginBottom: '4px' };
+const btn = (bg, color = '#fff') => ({ background: bg, color, border: 'none', borderRadius: '8px', padding: '9px 16px', fontWeight: 600, cursor: 'pointer', fontSize: '14px' });
+const smallBtn = { background: '#fff', border: '1px solid #cbd5e1', borderRadius: '6px', padding: '4px 10px', cursor: 'pointer', fontSize: '12px', marginRight: '6px' };
 
 // The server sends times without a zone (they are in the server's configured zone). Show them as-is.
 const fmt = (s) => (s ? s.replace('T', ' ').slice(0, 16) : '—');
@@ -450,10 +450,10 @@ export default function NotificationCenter() {
   });
 
   return (
-    <div style={{ maxWidth: '1100px', margin: '0 auto', padding: '24px', fontFamily: 'system-ui, sans-serif' }}>
-      <h1 style={{ marginBottom: '4px' }}>EduMarket — Notifications &amp; Updates</h1>
-      <p style={{ color: '#6b7280', marginTop: 0, marginBottom: '20px' }}>
-        Automated alerts about new courses, live sessions and discounts, sent to the students who care about them
+    <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '28px 24px 48px', fontFamily: 'var(--em-font)' }}>
+      <h1 style={{ margin: '0 0 6px', fontSize: '26px', fontWeight: 700, color: '#0f172a', letterSpacing: '-0.02em' }}>Notifications &amp; Updates</h1>
+      <p style={{ color: '#64748b', marginTop: 0, marginBottom: '20px', fontSize: '14px' }}>
+        Automated alerts about new courses, live sessions and discounts, sent to the students who care about them.
       </p>
       <div style={{ display: 'flex', gap: '8px', marginBottom: '20px' }}>
         <button style={tabStyle(tab === 'admin')} onClick={() => setTab('admin')}>Broadcast Manager</button>
