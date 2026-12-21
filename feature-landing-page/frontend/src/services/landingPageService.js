@@ -1,4 +1,19 @@
 import axios from "axios";
+import { getStoredUser, isBuilderAllowedRole } from "./wishlistService";
+
+function assertBuilderAccess() {
+  const user = getStoredUser();
+  const role = String(user?.role || "STUDENT").toUpperCase();
+  if (!user || !isBuilderAllowedRole(role)) {
+    throw new Error("Forbidden: Only Instructors and Affiliates can manage landing pages.");
+  }
+  return role;
+}
+
+function roleHeaders() {
+  const role = assertBuilderAccess();
+  return { "X-User-Role": role };
+}
 
 const DEFAULT_API = typeof window !== "undefined" && window.location.hostname !== "localhost"
   ? "https://cse-470-edumarket.onrender.com"
@@ -45,6 +60,7 @@ function toPageResponse(row) {
 }
 
 export async function fetchPages() {
+  const headers = roleHeaders();
   try {
     const res = await axios.get(`${SUPABASE_URL}/landing_pages`, {
       headers: sbHeaders,
@@ -55,11 +71,12 @@ export async function fetchPages() {
     });
     return (res.data || []).map(toPageResponse);
   } catch {
-    return (await axios.get(`${API}/landing-pages`)).data;
+    return (await axios.get(`${API}/landing-pages`, { headers })).data;
   }
 }
 
 export async function fetchPage(id) {
+  const headers = roleHeaders();
   try {
     const res = await axios.get(`${SUPABASE_URL}/landing_pages`, {
       headers: sbHeaders,
@@ -73,11 +90,12 @@ export async function fetchPage(id) {
     }
     throw new Error("Page not found");
   } catch {
-    return (await axios.get(`${API}/landing-pages/${id}`)).data;
+    return (await axios.get(`${API}/landing-pages/${id}`, { headers })).data;
   }
 }
 
 export async function createPage(page) {
+  const headers = roleHeaders();
   try {
     const res = await axios.post(
       `${SUPABASE_URL}/landing_pages`,
@@ -95,11 +113,12 @@ export async function createPage(page) {
     const created = Array.isArray(res.data) ? res.data[0] : res.data;
     return toPageResponse(created);
   } catch (e) {
-    return (await axios.post(`${API}/landing-pages`, page)).data;
+    return (await axios.post(`${API}/landing-pages`, page, { headers })).data;
   }
 }
 
 export async function updatePage(id, page) {
+  const headers = roleHeaders();
   try {
     const res = await axios.patch(
       `${SUPABASE_URL}/landing_pages`,
@@ -118,18 +137,19 @@ export async function updatePage(id, page) {
     const updated = Array.isArray(res.data) ? res.data[0] : res.data;
     return toPageResponse(updated);
   } catch {
-    return (await axios.put(`${API}/landing-pages/${id}`, page)).data;
+    return (await axios.put(`${API}/landing-pages/${id}`, page, { headers })).data;
   }
 }
 
 export async function deletePage(id) {
+  const headers = roleHeaders();
   try {
     await axios.delete(`${SUPABASE_URL}/landing_pages`, {
       headers: sbHeaders,
       params: { page_id: `eq.${Number(id)}` },
     });
   } catch {
-    await axios.delete(`${API}/landing-pages/${id}`);
+    await axios.delete(`${API}/landing-pages/${id}`, { headers });
   }
 }
 

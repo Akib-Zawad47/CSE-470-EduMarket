@@ -21,7 +21,7 @@ public class StudentWishlistController {
 
     public record AuthRequest(String email, String password, String name, String major, String level) {}
 
-    public record StudentDto(long studentId, String name, String email, String major, String level, int rewardPoints) {}
+    public record StudentDto(long studentId, String name, String email, String major, String level, int rewardPoints, String role) {}
 
     public record CourseItemDto(
             long courseId,
@@ -38,7 +38,7 @@ public class StudentWishlistController {
         String email = req.email() == null ? "" : req.email().trim();
         String pass = req.password() == null ? "" : req.password().trim();
         String sql = """
-                SELECT u.user_id, u.name, u.email, COALESCE(s.major, 'CSE') AS major,
+                SELECT u.user_id, u.name, u.email, u.role, COALESCE(s.major, 'CSE') AS major,
                        COALESCE(s.level, 'Undergraduate') AS level, COALESCE(s.reward_points, 0) AS reward_points
                 FROM users u
                 LEFT JOIN students s ON s.user_id = u.user_id
@@ -50,7 +50,8 @@ public class StudentWishlistController {
                 rs.getString("email"),
                 rs.getString("major"),
                 rs.getString("level"),
-                rs.getInt("reward_points")
+                rs.getInt("reward_points"),
+                rs.getString("role")
         ), email, pass);
 
         if (rows.isEmpty()) {
@@ -85,7 +86,7 @@ public class StudentWishlistController {
                 ON CONFLICT (user_id) DO NOTHING
                 """, userId, major, level);
 
-        return new StudentDto(userId, name, email, major, level, 50);
+        return new StudentDto(userId, name, email, major, level, 50, "STUDENT");
     }
 
     @GetMapping("/courses")

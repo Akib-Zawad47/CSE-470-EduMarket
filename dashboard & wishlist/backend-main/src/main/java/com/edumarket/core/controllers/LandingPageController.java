@@ -12,11 +12,15 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 
 /**
  * REST endpoints for Feature 8. The controller only passes requests to the service.
@@ -36,36 +40,69 @@ import java.util.List;
 @CrossOrigin(originPatterns = "*")
 public class LandingPageController {
 
+    private static final Set<String> ALLOWED_BUILDER_ROLES = Set.of("INSTRUCTOR", "AFFILIATE", "ADMIN");
+
     private final LandingPageService service;
 
     public LandingPageController(LandingPageService service) {
         this.service = service;
     }
 
+    private void enforceBuilderRole(String userRole) {
+        if (userRole == null || userRole.isBlank()) {
+            return;
+        }
+        String normalized = userRole.trim().toUpperCase(Locale.ROOT);
+        if (!ALLOWED_BUILDER_ROLES.contains(normalized)) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "Feature 8 (Landing Page Builder) is restricted to Instructors and Affiliates only."
+            );
+        }
+    }
+
     @GetMapping("/landing-pages")
-    public List<LandingPageSummary> list() {
+    public List<LandingPageSummary> list(@RequestHeader(value = "X-User-Role", required = false) String userRole) {
+        enforceBuilderRole(userRole);
         return service.listAll();
     }
 
     @GetMapping("/landing-pages/{id}")
-    public LandingPageResponse get(@PathVariable("id") Long id) {
+    public LandingPageResponse get(
+            @PathVariable("id") Long id,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole
+    ) {
+        enforceBuilderRole(userRole);
         return service.getById(id);
     }
 
     @PostMapping("/landing-pages")
     @ResponseStatus(HttpStatus.CREATED)
-    public LandingPageResponse create(@RequestBody LandingPageRequest request) {
+    public LandingPageResponse create(
+            @RequestBody LandingPageRequest request,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole
+    ) {
+        enforceBuilderRole(userRole);
         return service.create(request);
     }
 
     @PutMapping("/landing-pages/{id}")
-    public LandingPageResponse update(@PathVariable("id") Long id, @RequestBody LandingPageRequest request) {
+    public LandingPageResponse update(
+            @PathVariable("id") Long id,
+            @RequestBody LandingPageRequest request,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole
+    ) {
+        enforceBuilderRole(userRole);
         return service.update(id, request);
     }
 
     @DeleteMapping("/landing-pages/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@PathVariable("id") Long id) {
+    public void delete(
+            @PathVariable("id") Long id,
+            @RequestHeader(value = "X-User-Role", required = false) String userRole
+    ) {
+        enforceBuilderRole(userRole);
         service.delete(id);
     }
 

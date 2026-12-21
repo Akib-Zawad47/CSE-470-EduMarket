@@ -4,9 +4,11 @@ import {
   loginStudent,
   registerStudent,
   fetchAllCourses,
+  fetchStudentEnrollments,
   fetchWishlist,
   addCourseToWishlist,
   removeCourseFromWishlist,
+  isBuilderAllowedRole,
 } from "../services/wishlistService";
 import "../styles/studentDashboard.css";
 
@@ -76,6 +78,7 @@ export default function StudentPortalPage() {
   // Dashboard states
   const [activeNav, setActiveNav] = useState("dashboard");
   const [allCourses, setAllCourses] = useState([]);
+  const [enrolledCourses, setEnrolledCourses] = useState([]);
   const [wishlist, setWishlist] = useState([]);
   const [wishlistLoading, setWishlistLoading] = useState(false);
 
@@ -104,6 +107,8 @@ export default function StudentPortalPage() {
       ]);
       setAllCourses(coursesData);
       setWishlist(wishlistData);
+      const enrolledData = await fetchStudentEnrollments(studentId, coursesData);
+      setEnrolledCourses(enrolledData);
     } finally {
       setWishlistLoading(false);
     }
@@ -316,9 +321,8 @@ export default function StudentPortalPage() {
     );
   }
 
-  // Current courses for the logged-in student
-  const currentEnrolledCourses =
-    STUDENT_CURRENT_COURSES[String(student.email)] || STUDENT_CURRENT_COURSES["1"];
+  // Current courses for the logged-in student (strictly from live enrollments, 0 by default for new students)
+  const currentEnrolledCourses = enrolledCourses;
 
   // 2. LOGGED IN -> SHOW SIDEBAR & DASHBOARD MATCHING IMAGE
   return (
@@ -463,21 +467,23 @@ export default function StudentPortalPage() {
             >
               Instructors
             </button>
-            <button
-              type="button"
-              onClick={() => navigate("/builder")}
-              style={{
-                padding: "7px 13px",
-                borderRadius: "8px",
-                border: "1px solid #cbd5e1",
-                background: "#fff",
-                cursor: "pointer",
-                fontSize: "13px",
-                fontWeight: 600,
-              }}
-            >
-              Landing Pages
-            </button>
+            {isBuilderAllowedRole(student.role) && (
+              <button
+                type="button"
+                onClick={() => navigate("/builder")}
+                style={{
+                  padding: "7px 13px",
+                  borderRadius: "8px",
+                  border: "1px solid #cbd5e1",
+                  background: "#fff",
+                  cursor: "pointer",
+                  fontSize: "13px",
+                  fontWeight: 600,
+                }}
+              >
+                Landing Page Builder
+              </button>
+            )}
             <span className="topbar-points">⭐ {student.rewardPoints ?? 120} pts</span>
             <div className="topbar-avatar">
               {(student.name || "S").charAt(0).toUpperCase()}
@@ -512,49 +518,57 @@ export default function StudentPortalPage() {
               <div className="section-heading">
                 <h2>📚 Current Courses You Are Taking</h2>
               </div>
-              <div className="courses-grid" style={{ marginBottom: "36px" }}>
-                {currentEnrolledCourses.map((course) => (
-                  <div key={course.courseId} className="student-course-card">
-                    <div>
-                      <div className="course-tag-row">
-                        <span className="course-level-badge">{course.level}</span>
-                        <button
-                          type="button"
-                          title={
-                            isWishlisted(course.courseId)
-                              ? "Remove from Wishlist"
-                              : "Add to Wishlist"
-                          }
-                          className={`wishlist-heart-btn ${
-                            isWishlisted(course.courseId) ? "saved" : ""
-                          }`}
-                          onClick={() => toggleWishlist(course)}
-                        >
-                          {isWishlisted(course.courseId) ? "❤️" : "🤍"}
-                        </button>
+              {currentEnrolledCourses.length === 0 ? (
+                <div className="stat-box" style={{ marginBottom: "36px", padding: "24px", textAlign: "center" }}>
+                  <p style={{ margin: 0, color: "#64748b" }}>
+                    You are not enrolled in any courses yet. Browse available courses below or complete checkout to enroll!
+                  </p>
+                </div>
+              ) : (
+                <div className="courses-grid" style={{ marginBottom: "36px" }}>
+                  {currentEnrolledCourses.map((course) => (
+                    <div key={course.courseId} className="student-course-card">
+                      <div>
+                        <div className="course-tag-row">
+                          <span className="course-level-badge">{course.level}</span>
+                          <button
+                            type="button"
+                            title={
+                              isWishlisted(course.courseId)
+                                ? "Remove from Wishlist"
+                                : "Add to Wishlist"
+                            }
+                            className={`wishlist-heart-btn ${
+                              isWishlisted(course.courseId) ? "saved" : ""
+                            }`}
+                            onClick={() => toggleWishlist(course)}
+                          >
+                            {isWishlisted(course.courseId) ? "❤️" : "🤍"}
+                          </button>
+                        </div>
+                        <h3 className="student-course-title">{course.title}</h3>
+                        <p className="student-course-desc">{course.description}</p>
+                        <div className="student-course-meta">
+                          <span>👨‍🏫 {course.instructorName}</span>
+                          <span>ACTIVE</span>
+                        </div>
                       </div>
-                      <h3 className="student-course-title">{course.title}</h3>
-                      <p className="student-course-desc">{course.description}</p>
-                      <div className="student-course-meta">
-                        <span>👨‍🏫 {course.instructorName}</span>
-                        <span>ACTIVE</span>
+                      <div className="progress-bar-wrap">
+                        <div className="progress-label">
+                          <span>Course Progress</span>
+                          <span>{course.progress}%</span>
+                        </div>
+                        <div className="progress-track">
+                          <div
+                            className="progress-fill"
+                            style={{ width: `${course.progress}%` }}
+                          />
+                        </div>
                       </div>
                     </div>
-                    <div className="progress-bar-wrap">
-                      <div className="progress-label">
-                        <span>Course Progress</span>
-                        <span>{course.progress}%</span>
-                      </div>
-                      <div className="progress-track">
-                        <div
-                          className="progress-fill"
-                          style={{ width: `${course.progress}%` }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
 
               {/* Recommended / All Available Courses to Add to Wishlist */}
               <div className="section-heading">
@@ -720,35 +734,51 @@ export default function StudentPortalPage() {
               <div className="section-heading">
                 <h2>💼 My Enrolled Courses</h2>
               </div>
-              <div className="courses-grid">
-                {currentEnrolledCourses.map((course) => (
-                  <div key={course.courseId} className="student-course-card">
-                    <div>
-                      <div className="course-tag-row">
-                        <span className="course-level-badge">{course.level}</span>
+              {currentEnrolledCourses.length === 0 ? (
+                <div className="stat-box" style={{ textAlign: "center", padding: "40px" }}>
+                  <h3>No enrolled courses yet</h3>
+                  <p style={{ color: "#64748b" }}>
+                    You have not enrolled in any courses yet. Explore courses to find one you like!
+                  </p>
+                  <button
+                    type="button"
+                    className="wishlist-action-btn"
+                    onClick={() => setActiveNav("explore")}
+                  >
+                    Explore Courses
+                  </button>
+                </div>
+              ) : (
+                <div className="courses-grid">
+                  {currentEnrolledCourses.map((course) => (
+                    <div key={course.courseId} className="student-course-card">
+                      <div>
+                        <div className="course-tag-row">
+                          <span className="course-level-badge">{course.level}</span>
+                        </div>
+                        <h3 className="student-course-title">{course.title}</h3>
+                        <p className="student-course-desc">{course.description}</p>
+                        <div className="student-course-meta">
+                          <span>👨‍🏫 {course.instructorName}</span>
+                          <span>ACTIVE</span>
+                        </div>
                       </div>
-                      <h3 className="student-course-title">{course.title}</h3>
-                      <p className="student-course-desc">{course.description}</p>
-                      <div className="student-course-meta">
-                        <span>👨‍🏫 {course.instructorName}</span>
-                        <span>ACTIVE</span>
+                      <div className="progress-bar-wrap">
+                        <div className="progress-label">
+                          <span>Progress</span>
+                          <span>{course.progress}%</span>
+                        </div>
+                        <div className="progress-track">
+                          <div
+                            className="progress-fill"
+                            style={{ width: `${course.progress}%` }}
+                          />
+                        </div>
                       </div>
                     </div>
-                    <div className="progress-bar-wrap">
-                      <div className="progress-label">
-                        <span>Progress</span>
-                        <span>{course.progress}%</span>
-                      </div>
-                      <div className="progress-track">
-                        <div
-                          className="progress-fill"
-                          style={{ width: `${course.progress}%` }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              )}
             </>
           )}
 

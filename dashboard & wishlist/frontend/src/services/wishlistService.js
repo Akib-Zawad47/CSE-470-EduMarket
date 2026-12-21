@@ -17,10 +17,30 @@ const sbHeaders = {
   "Content-Type": "application/json",
 };
 
-/**
- * Authenticates ANY student directly against the live Supabase PostgreSQL database (`users` + `students` tables),
- * and also notifies the Spring Boot backend.
- */
+export const BUILDER_ALLOWED_ROLES = ["INSTRUCTOR", "AFFILIATE", "ADMIN"];
+
+export function isBuilderAllowedRole(role) {
+  return BUILDER_ALLOWED_ROLES.includes(String(role || "").trim().toUpperCase());
+}
+
+export function getStoredUser() {
+  try {
+    return JSON.parse(localStorage.getItem("edumarket_student") || "null");
+  } catch {
+    return null;
+  }
+}
+
+export async function loginBuilderUser(email, password) {
+  const user = await loginStudent(email, password);
+  if (!isBuilderAllowedRole(user.role)) {
+    throw new Error(
+      `Access denied for role "${user.role || "STUDENT"}". Only Instructors and Affiliates can use the Landing Page Builder.`
+    );
+  }
+  localStorage.setItem("edumarket_student", JSON.stringify(user));
+  return user;
+}
 export async function loginStudent(email, password) {
   const cleanEmail = String(email || "").trim();
   const cleanPass = String(password || "").trim();
@@ -69,6 +89,7 @@ export async function loginStudent(email, password) {
     studentId: user.user_id,
     name: user.name,
     email: user.email,
+    role: (user.role || "STUDENT").toUpperCase(),
     major,
     level,
     rewardPoints,
@@ -121,6 +142,7 @@ export async function registerStudent({ name, email, password, major, level }) {
     studentId: userId,
     name: cleanName,
     email: cleanEmail,
+    role: "STUDENT",
     major: cleanMajor,
     level: cleanLevel,
     rewardPoints: 50,
@@ -177,7 +199,7 @@ export async function fetchStudentEnrollments(studentId, allCourses) {
       courseMap[c.courseId] = c;
     }
     return rows
-      .filter((r) => courseMap[r.course_id])
+      .filter((r) => courseMap[r.course_id] && (r.status === "ACTIVE" || r.status === "COMPLETED"))
       .map((r, idx) => ({
         ...courseMap[r.course_id],
         status: r.status,

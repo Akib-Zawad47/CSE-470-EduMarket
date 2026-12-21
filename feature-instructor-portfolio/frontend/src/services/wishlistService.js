@@ -6,9 +6,34 @@ const DEFAULT_API = typeof window !== "undefined" && window.location.hostname !=
 const BASE_URL = (import.meta.env.VITE_API_URL || DEFAULT_API).replace(/\/$/, "");
 const API = `${BASE_URL}/api`;
 
+export const BUILDER_ALLOWED_ROLES = ["INSTRUCTOR", "AFFILIATE", "ADMIN"];
+
+export function isBuilderAllowedRole(role) {
+  return BUILDER_ALLOWED_ROLES.includes(String(role || "").trim().toUpperCase());
+}
+
+export function getStoredUser() {
+  try {
+    return JSON.parse(localStorage.getItem("edumarket_student") || "null");
+  } catch {
+    return null;
+  }
+}
+
+export async function loginBuilderUser(email, password) {
+  const user = await loginStudent(email, password);
+  if (!isBuilderAllowedRole(user.role)) {
+    throw new Error(
+      `Access denied for role "${user.role || "STUDENT"}". Only Instructors and Affiliates can use the Landing Page Builder.`
+    );
+  }
+  localStorage.setItem("edumarket_student", JSON.stringify(user));
+  return user;
+}
+
 const FALLBACK_STUDENTS = {
-  "1": { studentId: 11, name: "Student One", email: "1", password: "1", major: "CSE", level: "Undergraduate", rewardPoints: 150 },
-  "2": { studentId: 12, name: "Student Two", email: "2", password: "2", major: "EEE", level: "Undergraduate", rewardPoints: 90 },
+  "1": { studentId: 11, name: "Student One", email: "1", password: "1", role: "STUDENT", major: "CSE", level: "Undergraduate", rewardPoints: 150 },
+  "2": { studentId: 12, name: "Student Two", email: "2", password: "2", role: "STUDENT", major: "EEE", level: "Undergraduate", rewardPoints: 90 },
 };
 
 const FALLBACK_COURSES = [
@@ -80,6 +105,7 @@ export async function registerStudent({ name, email, password, major, level }) {
       name: name || `Student ${email}`,
       email: String(email).trim(),
       password: String(password).trim(),
+      role: "STUDENT",
       major: major || "CSE",
       level: level || "Undergraduate",
       rewardPoints: 50,
@@ -97,6 +123,27 @@ export async function fetchAllCourses() {
     return FALLBACK_COURSES;
   } catch {
     return FALLBACK_COURSES;
+  }
+}
+
+export async function fetchStudentEnrollments(studentId, allCourses) {
+  try {
+    const res = await axios.get(`${API}/v1/checkout/students`);
+    const matched = (res.data || []).find((s) => Number(s.userId) === Number(studentId));
+    if (!matched || !Array.isArray(matched.enrolledCourseIds)) return [];
+    const courseMap = {};
+    for (const c of allCourses) {
+      courseMap[c.courseId] = c;
+    }
+    return matched.enrolledCourseIds
+      .map((cid, idx) =>
+        courseMap[cid]
+          ? { ...courseMap[cid], status: "ACTIVE", progress: idx % 2 === 0 ? 72 : 45 }
+          : null
+      )
+      .filter(Boolean);
+  } catch {
+    return [];
   }
 }
 
