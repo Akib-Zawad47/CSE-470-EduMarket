@@ -108,4 +108,15 @@ public class PortfolioRepository {
                 rs.getString("course_title")), instructorId, limit);
     }
 
+    /** Update an instructor's public profile and bio information. */
+    public boolean updateProfile(long instructorId, String name, String bio, String phone) {
+        int updatedUsers = jdbc.update(
+                "UPDATE users SET name = COALESCE(NULLIF(?, ''), name), phone = COALESCE(NULLIF(?, ''), phone) WHERE user_id = ?",
+                name, phone, instructorId);
+        int updatedInst = jdbc.update(
+                "UPDATE instructors SET bio = COALESCE(?, bio) WHERE user_id = ?",
+                bio, instructorId);
+        return updatedUsers > 0 || updatedInst > 0;
+    }
+
 }

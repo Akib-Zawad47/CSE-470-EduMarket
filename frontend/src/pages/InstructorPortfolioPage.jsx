@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useMemo } from "react";
 import { Link, useParams } from "react-router-dom";
-import { fetchPortfolio } from "../services/portfolioService";
+import { fetchPortfolio, updateInstructorProfile } from "../services/portfolioService";
 import RatingStars from "../components/RatingStars";
 import CourseCard from "../components/CourseCard";
 import ReviewList from "../components/ReviewList";
@@ -26,6 +26,13 @@ export default function InstructorPortfolioPage() {
   const [showMessageModal, setShowMessageModal] = useState(false);
   const [messageText, setMessageText] = useState("");
   const [selectedCourseForEnroll, setSelectedCourseForEnroll] = useState(null);
+
+  // Edit Profile modal state
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [editName, setEditName] = useState("");
+  const [editBio, setEditBio] = useState("");
+  const [editAvatarUrl, setEditAvatarUrl] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -76,6 +83,40 @@ export default function InstructorPortfolioPage() {
     const courseTitle = selectedCourseForEnroll?.title;
     setSelectedCourseForEnroll(null);
     showToast(`📌 Enrollment initiated for "${courseTitle}". Ready for Feature 12 Checkout & Invoicing.`);
+  };
+
+  const handleOpenEditModal = () => {
+    setEditName(portfolio?.instructor?.name || "");
+    setEditBio(portfolio?.instructor?.bio || "");
+    setEditAvatarUrl(portfolio?.instructor?.avatarUrl || "");
+    setShowEditModal(true);
+  };
+
+  const handleSaveProfile = async (e) => {
+    e.preventDefault();
+    setIsSaving(true);
+    try {
+      const updated = await updateInstructorProfile(id, {
+        name: editName,
+        bio: editBio,
+        avatarUrl: editAvatarUrl,
+      });
+      setPortfolio((prev) => ({
+        ...prev,
+        instructor: {
+          ...prev.instructor,
+          name: updated.name,
+          bio: updated.bio,
+          avatarUrl: editAvatarUrl || prev.instructor.avatarUrl,
+        },
+      }));
+      setShowEditModal(false);
+      showToast("✅ Instructor profile successfully updated!");
+    } catch {
+      showToast("⚠️ Failed to update profile. Is the Spring Boot backend running?");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   // Filter and sort courses
@@ -302,6 +343,17 @@ export default function InstructorPortfolioPage() {
                     <path d="M15 8a3 3 0 10-2.977-2.63l-4.94 2.47a3 3 0 100 4.319l4.94 2.47a3 3 0 10.895-1.789l-4.94-2.47a3.027 3.027 0 000-.74l4.94-2.47C13.456 7.68 14.19 8 15 8z" />
                   </svg>
                   <span>Share Profile</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="btn-glass-secondary"
+                  onClick={handleOpenEditModal}
+                >
+                  <svg viewBox="0 0 20 20" fill="currentColor" className="icon-sm">
+                    <path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z" />
+                  </svg>
+                  <span>Edit Profile</span>
                 </button>
 
               </div>
@@ -563,6 +615,68 @@ export default function InstructorPortfolioPage() {
                 Proceed to Checkout
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Profile Modal */}
+      {showEditModal && (
+        <div className="modal-overlay" onClick={() => !isSaving && setShowEditModal(false)}>
+          <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Edit Instructor Profile</h3>
+              <button type="button" onClick={() => setShowEditModal(false)} className="modal-close" disabled={isSaving}>✕</button>
+            </div>
+            <form onSubmit={handleSaveProfile}>
+              <div className="modal-body">
+                <div className="form-group-modern">
+                  <label className="form-label" htmlFor="edit-name">Display Name</label>
+                  <input
+                    id="edit-name"
+                    type="text"
+                    className="modal-input"
+                    value={editName}
+                    required
+                    onChange={(e) => setEditName(e.target.value)}
+                  />
+                </div>
+
+                <div className="form-group-modern">
+                  <label className="form-label" htmlFor="edit-avatar">Profile Picture URL</label>
+                  <input
+                    id="edit-avatar"
+                    type="url"
+                    className="modal-input"
+                    value={editAvatarUrl}
+                    placeholder="Paste an image URL (e.g. Unsplash, LinkedIn photo link)"
+                    onChange={(e) => setEditAvatarUrl(e.target.value)}
+                  />
+                  <p className="muted-tiny" style={{ marginTop: "4px" }}>
+                    Leave blank to use curated educator portrait.
+                  </p>
+                </div>
+
+                <div className="form-group-modern">
+                  <label className="form-label" htmlFor="edit-bio">Public Bio &amp; Academic Credentials</label>
+                  <textarea
+                    id="edit-bio"
+                    className="modal-textarea"
+                    rows={5}
+                    value={editBio}
+                    placeholder="Describe your teaching experience, research background, and industry projects..."
+                    onChange={(e) => setEditBio(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="modal-footer">
+                <button type="button" onClick={() => setShowEditModal(false)} className="btn-secondary" disabled={isSaving}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn-primary" disabled={isSaving}>
+                  {isSaving ? "Saving..." : "Save Changes"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

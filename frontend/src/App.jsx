@@ -20,6 +20,10 @@ import PricePreviewPage from './pages/PricePreviewPage';
 import ReferralRewardsPage from './pages/ReferralRewardsPage';
 import AffiliateTrackingPage from './pages/AffiliateTrackingPage';
 import CompetitorBenchmarkPage from './pages/CompetitorBenchmarkPage';
+import AnalyticsDashboardPage from './pages/AnalyticsDashboardPage';
+import LandingPageListPage from './pages/LandingPageListPage';
+import LandingPageBuilderPage from './pages/LandingPageBuilderPage';
+import LandingPageViewPage from './pages/LandingPageViewPage';
 import { API_BASE_URL } from './services/apiClient';
 import './App.css';
 
@@ -34,6 +38,8 @@ const NAV_ITEMS = [
   { to: '/benchmarks', label: 'Benchmarks' },
   { to: '/leads/scoring', label: 'Lead Scoring' },
   { to: '/leads/kanban', label: 'Lead Kanban' },
+  { to: '/analytics', label: 'Analytics' },
+  { to: '/builder', label: 'Landing Builder' },
 ];
 
 const FEATURE_CARDS = [
@@ -97,6 +103,18 @@ const FEATURE_CARDS = [
     title: 'Price Benchmarking',
     description: 'Compare EduMarket pricing against competitor listings and averages.',
   },
+  {
+    to: '/analytics',
+    badge: 'Features 2, 17–19',
+    title: 'Growth & Funnel Analytics',
+    description: 'Trending courses, conversion funnel drop-off, ad ROI, and CSV audit exports.',
+  },
+  {
+    to: '/builder',
+    badge: 'Feature 8',
+    title: 'Landing Page Builder',
+    description: 'Create, customize, and publish drag-and-drop course landing pages.',
+  },
 ];
 
 function HomePage() {
@@ -143,10 +161,11 @@ function AppRoutes() {
   const { pathname } = useLocation();
   const { isAuthenticated, user } = useAuth();
   const isInstructorRoute = pathname.startsWith('/instructors');
+  const isBuilderRoute = pathname.startsWith('/builder');
 
   return (
     <div className="em-shell">
-      {!isInstructorRoute && (
+      {!isInstructorRoute && !isBuilderRoute && (
         <header className="em-header">
           <Link to="/" className="em-brand">
             EduMarket Portal
@@ -200,6 +219,11 @@ function AppRoutes() {
           <Route path="/referrals" element={<ReferralRewardsPage />} />
           <Route path="/affiliates" element={<AffiliateTrackingPage />} />
           <Route path="/benchmarks" element={<CompetitorBenchmarkPage />} />
+          <Route path="/analytics" element={<AnalyticsDashboardPage />} />
+          <Route path="/builder" element={<LandingPageListPage />} />
+          <Route path="/builder/new" element={<LandingPageBuilderPage />} />
+          <Route path="/builder/:id" element={<LandingPageBuilderPage />} />
+          <Route path="/builder/view/:slug" element={<LandingPageViewPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>

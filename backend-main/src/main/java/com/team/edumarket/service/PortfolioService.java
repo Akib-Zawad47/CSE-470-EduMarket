@@ -2,6 +2,7 @@ package com.team.edumarket.service;
 
 import com.team.edumarket.dto.InstructorPortfolio;
 import com.team.edumarket.dto.InstructorProfile;
+import com.team.edumarket.dto.UpdateProfileRequest;
 import com.team.edumarket.repository.PortfolioRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -31,5 +32,14 @@ public class PortfolioService {
                 profile,
                 repository.findCourses(instructorId),
                 repository.findRecentReviews(instructorId, RECENT_REVIEW_LIMIT));
+    }
+
+    public InstructorProfile updateProfile(long instructorId, UpdateProfileRequest request) {
+        boolean updated = repository.updateProfile(instructorId, request.name(), request.bio(), request.phone());
+        if (!updated) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Instructor not found");
+        }
+        return repository.findProfile(instructorId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Instructor not found"));
     }
 }
