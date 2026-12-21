@@ -24,6 +24,11 @@ import AnalyticsDashboardPage from './pages/AnalyticsDashboardPage';
 import LandingPageListPage from './pages/LandingPageListPage';
 import LandingPageBuilderPage from './pages/LandingPageBuilderPage';
 import LandingPageViewPage from './pages/LandingPageViewPage';
+import CheckoutPage from './pages/CheckoutPage';
+import InvoicesPage from './pages/InvoicesPage';
+import NotificationCenterPage from './pages/NotificationCenterPage';
+import StudentPortalPage from './pages/StudentPortalPage';
+import BuilderRoleGuard from './components/BuilderRoleGuard';
 import { API_BASE_URL } from './services/apiClient';
 import './App.css';
 
@@ -40,6 +45,10 @@ const NAV_ITEMS = [
   { to: '/leads/kanban', label: 'Lead Kanban' },
   { to: '/analytics', label: 'Analytics' },
   { to: '/builder', label: 'Landing Builder' },
+  { to: '/student-portal', label: 'Student Portal' },
+  { to: '/checkout', label: 'Checkout' },
+  { to: '/invoices', label: 'Invoices' },
+  { to: '/notifications', label: 'Notifications' },
 ];
 
 const FEATURE_CARDS = [
@@ -113,7 +122,31 @@ const FEATURE_CARDS = [
     to: '/builder',
     badge: 'Feature 8',
     title: 'Landing Page Builder',
-    description: 'Create, customize, and publish drag-and-drop course landing pages.',
+    description: 'Create, customize, and publish drag-and-drop course landing pages (role-guarded).',
+  },
+  {
+    to: '/student-portal',
+    badge: 'Student Portal',
+    title: 'Dashboard & Wishlist',
+    description: 'Student course enrollment dashboard, catalog browsing, and wishlist management.',
+  },
+  {
+    to: '/checkout',
+    badge: 'Feature 12',
+    title: 'Checkout & Payments',
+    description: 'Cart preview with promotions, reward points redemption, and payment gateway.',
+  },
+  {
+    to: '/invoices',
+    badge: 'Feature 12',
+    title: 'Invoices & Receipts',
+    description: 'View payment history and download individual or batch PDF invoices.',
+  },
+  {
+    to: '/notifications',
+    badge: 'Feature 14',
+    title: 'Notification Broadcaster',
+    description: 'Send targeted broadcasts, manage segments, and inspect student inboxes.',
   },
 ];
 
@@ -220,10 +253,35 @@ function AppRoutes() {
           <Route path="/affiliates" element={<AffiliateTrackingPage />} />
           <Route path="/benchmarks" element={<CompetitorBenchmarkPage />} />
           <Route path="/analytics" element={<AnalyticsDashboardPage />} />
-          <Route path="/builder" element={<LandingPageListPage />} />
-          <Route path="/builder/new" element={<LandingPageBuilderPage />} />
-          <Route path="/builder/:id" element={<LandingPageBuilderPage />} />
+          <Route
+            path="/builder"
+            element={
+              <BuilderRoleGuard>
+                <LandingPageListPage />
+              </BuilderRoleGuard>
+            }
+          />
+          <Route
+            path="/builder/new"
+            element={
+              <BuilderRoleGuard>
+                <LandingPageBuilderPage />
+              </BuilderRoleGuard>
+            }
+          />
+          <Route
+            path="/builder/:id"
+            element={
+              <BuilderRoleGuard>
+                <LandingPageBuilderPage />
+              </BuilderRoleGuard>
+            }
+          />
           <Route path="/builder/view/:slug" element={<LandingPageViewPage />} />
+          <Route path="/student-portal" element={<StudentPortalPage />} />
+          <Route path="/checkout" element={<CheckoutPage />} />
+          <Route path="/invoices" element={<InvoicesPage />} />
+          <Route path="/notifications" element={<NotificationCenterPage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>

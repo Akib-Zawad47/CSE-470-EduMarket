@@ -18,6 +18,10 @@ public interface PromotionRepository extends JpaRepository<Promotion, Long> {
     List<Promotion> findActiveForCourse(@Param("courseId") Long courseId,
                                         @Param("today") LocalDate today);
 
+    @Query("SELECT p FROM Promotion p WHERE p.status = 'ACTIVE' "
+            + "AND p.startDate <= :today AND p.expiryDate >= :today ORDER BY p.promotionId ASC")
+    List<Promotion> findAllActiveOn(@Param("today") LocalDate today);
+
     @Query(value = "SELECT COUNT(*) FROM payments pay "
             + "JOIN enrollments e ON e.enrollment_id = pay.enrollment_id "
             + "WHERE pay.promotion_id = :promotionId AND e.student_id = :studentId "

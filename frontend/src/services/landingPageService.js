@@ -1,6 +1,16 @@
 import { API_BASE_URL } from './apiClient';
+import { getStoredUser } from './wishlistService';
 
 const API = `${API_BASE_URL}/api`;
+
+function roleHeaders(extra = {}) {
+  const user = getStoredUser();
+  const headers = { ...extra };
+  if (user && user.role) {
+    headers['X-User-Role'] = String(user.role).toUpperCase();
+  }
+  return headers;
+}
 
 async function requestJson(url, options = {}) {
   const response = await fetch(url, options);
@@ -19,17 +29,17 @@ async function requestJson(url, options = {}) {
 }
 
 export async function fetchPages() {
-  return requestJson(`${API}/landing-pages`);
+  return requestJson(`${API}/landing-pages`, { headers: roleHeaders() });
 }
 
 export async function fetchPage(id) {
-  return requestJson(`${API}/landing-pages/${encodeURIComponent(id)}`);
+  return requestJson(`${API}/landing-pages/${encodeURIComponent(id)}`, { headers: roleHeaders() });
 }
 
 export async function createPage(page) {
   return requestJson(`${API}/landing-pages`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: roleHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(page),
   });
 }
@@ -37,7 +47,7 @@ export async function createPage(page) {
 export async function updatePage(id, page) {
   return requestJson(`${API}/landing-pages/${encodeURIComponent(id)}`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: roleHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(page),
   });
 }
@@ -45,6 +55,7 @@ export async function updatePage(id, page) {
 export async function deletePage(id) {
   await requestJson(`${API}/landing-pages/${encodeURIComponent(id)}`, {
     method: 'DELETE',
+    headers: roleHeaders(),
   });
 }
 

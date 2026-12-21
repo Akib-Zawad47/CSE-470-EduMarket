@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { fetchPages, deletePage, errorMessage } from "../services/landingPageService";
 import "../styles/builder.css";
