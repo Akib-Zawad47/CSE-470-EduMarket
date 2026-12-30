@@ -1,5 +1,5 @@
 /* ==========================================================================
-   EduMarket Unified Design Tokens — Indigo-Slate Theme (Light-Mode First)
+   EduMarket Unified Design Tokens — Yellow & Green Theme (Light-Mode First)
    ========================================================================== */
 
 :root {
@@ -7,35 +7,38 @@
   --em-font: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --em-mono: ui-monospace, 'Cascadia Code', Consolas, monospace;
 
-  /* Brand Palette (Indigo-Slate) */
-  --em-primary: #4f46e5;
-  --em-primary-hover: #4338ca;
-  --em-primary-soft: #eef2ff;
-  --em-primary-border: #c7d2fe;
-  --em-primary-ring: rgba(79, 70, 229, 0.16);
-  --em-accent: #0ea5e9;
-  --em-accent-soft: #e0f2fe;
+  /* Brand Palette (Emerald Forest Green & Golden Yellow) */
+  --em-primary: #15803d;
+  --em-primary-hover: #166534;
+  --em-primary-soft: #ecfdf3;
+  --em-primary-border: #bbf7d0;
+  --em-primary-ring: rgba(21, 128, 61, 0.2);
+  --em-accent: #eab308;
+  --em-accent-hover: #ca8a04;
+  --em-accent-soft: #fef9c3;
+  --em-accent-border: #fde047;
+  --em-accent-text: #713f12;
 
   /* Semantic Palette */
-  --em-success: #059669;
+  --em-success: #15803d;
   --em-success-soft: #ecfdf5;
-  --em-warning: #d97706;
-  --em-warning-soft: #fffbeb;
+  --em-warning: #ca8a04;
+  --em-warning-soft: #fefce8;
   --em-danger: #dc2626;
   --em-danger-soft: #fef2f2;
 
   /* Neutrals & Surfaces */
-  --em-navy: #0f172a;
-  --em-navy-elevated: #1e293b;
-  --em-bg: #f8fafc;
+  --em-navy: #0d261a;
+  --em-navy-elevated: #143a27;
+  --em-bg: #f7faf4;
   --em-surface: #ffffff;
-  --em-surface-muted: #f1f5f9;
-  --em-border: #e2e8f0;
-  --em-border-strong: #cbd5e1;
-  --em-text: #0f172a;
-  --em-text-secondary: #334155;
-  --em-text-muted: #64748b;
-  --em-text-faint: #94a3b8;
+  --em-surface-muted: #f1f7ec;
+  --em-border: #dce8d6;
+  --em-border-strong: #c1d6b9;
+  --em-text: #0f2419;
+  --em-text-secondary: #2b4235;
+  --em-text-muted: #556e5f;
+  --em-text-faint: #849c8d;
 
   /* Layout & Geometry */
   --em-sidebar-width: 248px;
@@ -48,10 +51,10 @@
   --em-radius-full: 9999px;
 
   /* Elevation */
-  --em-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
-  --em-shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
-  --em-shadow-md: 0 4px 12px rgba(15, 23, 42, 0.07), 0 2px 4px rgba(15, 23, 42, 0.04);
-  --em-shadow-hover: 0 10px 24px -6px rgba(79, 70, 229, 0.14), 0 4px 10px -2px rgba(15, 23, 42, 0.05);
+  --em-shadow-xs: 0 1px 2px rgba(13, 38, 26, 0.04);
+  --em-shadow-sm: 0 1px 3px rgba(13, 38, 26, 0.06), 0 1px 2px rgba(13, 38, 26, 0.04);
+  --em-shadow-md: 0 4px 12px rgba(13, 38, 26, 0.08), 0 2px 4px rgba(13, 38, 26, 0.04);
+  --em-shadow-hover: 0 10px 24px -6px rgba(21, 128, 61, 0.16), 0 4px 10px -2px rgba(234, 179, 8, 0.12);
 
   /* Motion */
   --em-transition: 0.16s ease;

@@ -244,7 +244,7 @@ export default function SocialAutoPosterSection({ courses = [], campaigns = [] }
             <button
               type="button"
               onClick={handleGenerateTemplate}
-              style={{ fontSize: '12px', color: '#4f46e5', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}
+              style={{ fontSize: '12px', color: '#15803d', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 600 }}
             >
               Auto-Fill Promo Copy
             </button>
@@ -270,11 +270,11 @@ export default function SocialAutoPosterSection({ courses = [], campaigns = [] }
             onClick={() => handleSubmit(false)}
             style={{
               padding: '8px 16px',
-              background: '#4f46e5',
-              color: '#fff',
+              background: '#eab308',
+              color: '#052e16',
               border: 'none',
               borderRadius: '6px',
-              fontWeight: 600,
+              fontWeight: 700,
               cursor: 'pointer'
             }}
           >
@@ -332,7 +332,7 @@ export default function SocialAutoPosterSection({ courses = [], campaigns = [] }
                   </td>
                   <td style={{ padding: '10px', maxWidth: '340px' }}>
                     <div>{post.content}</div>
-                    {post.hashtags && <div style={{ fontSize: '12px', color: '#4f46e5', marginTop: '2px' }}>{post.hashtags}</div>}
+                    {post.hashtags && <div style={{ fontSize: '12px', color: '#15803d', marginTop: '2px' }}>{post.hashtags}</div>}
                   </td>
                   <td style={{ padding: '10px', fontSize: '12px', color: '#4b5563' }}>
                     {(isPublished && post.publishedTime ? post.publishedTime : post.scheduledTime || '').replace('T', ' ').slice(0, 16)}

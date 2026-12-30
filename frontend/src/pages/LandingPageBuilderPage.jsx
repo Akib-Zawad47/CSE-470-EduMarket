@@ -1,5 +1,6 @@
-﻿import React, { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 import { createPage, updatePage, fetchPage, errorMessage } from "../services/landingPageService";
 import { fetchInstructors, fetchPortfolio } from "../services/portfolioService";
 import BlockRenderer from "../components/builder/BlockRenderer";
@@ -22,11 +23,13 @@ const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export default function LandingPageBuilderPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const isAdmin = String(user?.role || "").toUpperCase() === "ADMIN";
 
   const [title, setTitle]               = useState("");
   const [slug, setSlug]                 = useState("");
   const [slugTouched, setSlugTouched]   = useState(false);
-  const [instructorId, setInstructorId] = useState("");
+  const [instructorId, setInstructorId] = useState(() => (!isAdmin && user?.userId ? String(user.userId) : ""));
   const [courseId, setCourseId]         = useState("");
   const [blocks, setBlocks]             = useState([]);
   const [selected, setSelected]         = useState(null);
@@ -257,17 +260,20 @@ export default function LandingPageBuilderPage() {
               Instructor
               <select
                 value={instructorId}
+                disabled={!isAdmin}
                 onChange={(e) => {
                   setInstructorId(e.target.value);
                   setCourseId("");
                 }}
               >
                 <option value="">Choose instructor…</option>
-                {instructors.map((i) => (
-                  <option key={i.instructorId} value={i.instructorId}>
-                    {i.name}
-                  </option>
-                ))}
+                {instructors
+                  .filter((i) => isAdmin || Number(i.instructorId) === Number(user?.userId))
+                  .map((i) => (
+                    <option key={i.instructorId} value={i.instructorId}>
+                      {i.name}
+                    </option>
+                  ))}
               </select>
             </label>
             <label>

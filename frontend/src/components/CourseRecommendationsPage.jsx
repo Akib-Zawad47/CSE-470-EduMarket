@@ -1,41 +1,39 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { API_BASE_URL } from '../services/apiClient';
+import { useAuth } from '../context/AuthContext';
+import { request } from '../services/apiClient';
 import '../styles/recommendations.css';
 
 export default function CourseRecommendationsPage({ onBack }) {
-  const [studentId, setStudentId] = useState(1);
-  const [inputStudentId, setInputStudentId] = useState(1);
+  const { user } = useAuth();
+  const studentId = user?.userId;
+
   const [recommendations, setRecommendations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   useEffect(() => {
+    if (!studentId) return;
+    let active = true;
     setLoading(true);
-    fetch(`${API_BASE_URL}/api/recommendations/student/${studentId}`)
-      .then((res) => {
-        if (!res.ok) throw new Error('No recommendations found for this student ID');
-        return res.json();
-      })
+    request(`/api/recommendations/student/${encodeURIComponent(studentId)}`)
       .then((data) => {
-        setRecommendations(data);
-        setLoading(false);
+        if (!active) return;
+        setRecommendations(data || []);
         setError(null);
       })
       .catch((err) => {
-        setError(err.message);
+        if (!active) return;
+        setError(err.message || 'No recommendations found for your account');
         setRecommendations([]);
-        setLoading(false);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
+    return () => {
+      active = false;
+    };
   }, [studentId]);
-
-  const handleSearch = (e) => {
-    e.preventDefault();
-    const id = parseInt(inputStudentId, 10);
-    if (!isNaN(id)) {
-      setStudentId(id);
-    }
-  };
 
   return (
     <div className="rec-page">
@@ -43,28 +41,11 @@ export default function CourseRecommendationsPage({ onBack }) {
         <div>
           <h1 className="rec-title">Recommended Courses</h1>
           <p className="rec-subtitle">
-            Curated AI recommendations based on academic interests and engagement history.
+            Curated AI recommendations for <strong>{user?.name}</strong> based on academic interests and engagement history.
           </p>
         </div>
 
         <div className="rec-controls">
-          <form onSubmit={handleSearch} className="rec-search-form">
-            <label htmlFor="rec-student-id" className="rec-search-label">
-              Student ID:
-            </label>
-            <input
-              id="rec-student-id"
-              type="number"
-              min="1"
-              value={inputStudentId}
-              onChange={(e) => setInputStudentId(e.target.value)}
-              className="rec-search-input"
-            />
-            <button type="submit" className="rec-btn-primary">
-              Load
-            </button>
-          </form>
-
           {onBack && (
             <button
               type="button"
@@ -79,23 +60,21 @@ export default function CourseRecommendationsPage({ onBack }) {
 
       {loading && (
         <div className="rec-state-card">
-          Loading recommendations for Student ID {studentId}...
+          Loading personalized recommendations...
         </div>
       )}
 
       {error && (
         <div className="rec-state-error">
-          <p className="rec-state-error-title">No Data Found</p>
-          <p className="rec-state-error-text">
-            Make sure recommendation records exist in the database for Student ID {studentId}.
-          </p>
+          <p className="rec-state-error-title">Unable to Load Recommendations</p>
+          <p className="rec-state-error-text">{error}</p>
         </div>
       )}
 
       {!loading && !error && (
         recommendations.length === 0 ? (
           <div className="rec-state-card">
-            No recommendations available for Student ID {studentId}.
+            No recommendations available for your account yet.
           </div>
         ) : (
           <div className="rec-grid">
@@ -121,7 +100,7 @@ export default function CourseRecommendationsPage({ onBack }) {
 
                 <div className="rec-card-footer">
                   <span className="rec-price">
-                    {rec.course?.price ? `$${rec.course.price}` : 'Free'}
+                    {rec.course?.price ? `৳${Number(rec.course.price).toFixed(2)}` : 'Free'}
                   </span>
                   <Link to="/checkout" className="rec-btn-primary">
                     Enroll Now

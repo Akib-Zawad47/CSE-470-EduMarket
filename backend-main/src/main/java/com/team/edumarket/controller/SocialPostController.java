@@ -10,7 +10,6 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/social-posts")
-@CrossOrigin(origins = "http://localhost:5173")
 public class SocialPostController {
 
     private final SocialPostService socialPostService;

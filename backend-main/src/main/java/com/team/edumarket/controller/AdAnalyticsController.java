@@ -1,20 +1,32 @@
 package com.team.edumarket.controller;
 
 import com.team.edumarket.dto.CampaignPerformanceDto;
+import com.team.edumarket.dto.CreateCampaignRequest;
+import com.team.edumarket.dto.LogAdMetricsRequest;
 import com.team.edumarket.repository.AnalyticsRepository;
-import org.springframework.http.ResponseEntity;
-import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.web.bind.annotation.*;
-
+import com.team.edumarket.security.SecurityUtils;
+import com.team.edumarket.security.TokenService.TokenClaims;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.Date;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
+import java.util.Locale;
+import java.util.Set;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.core.Authentication;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/v1/analytics/campaigns")
-@CrossOrigin(origins = "http://localhost:5173")
 public class AdAnalyticsController {
+
+    private static final Set<String> VALID_OBJECTIVES = Set.of(
+            "CONVERSIONS", "TRAFFIC", "BRAND_AWARENESS", "ENGAGEMENT"
+    );
 
     private final AnalyticsRepository analyticsRepository;
     private final JdbcTemplate jdbcTemplate;
@@ -30,20 +42,48 @@ public class AdAnalyticsController {
     }
 
     @PostMapping
-    public ResponseEntity<List<CampaignPerformanceDto>> createCampaign(@RequestBody Map<String, Object> body) {
-        String name = body.get("campaignName").toString();
-        String objective = body.getOrDefault("objective", "CONVERSIONS").toString();
-        double budget = Double.parseDouble(body.get("budget").toString());
+    public ResponseEntity<List<CampaignPerformanceDto>> createCampaign(
+            @RequestBody CreateCampaignRequest body,
+            Authentication authentication
+    ) {
+        if (body == null || body.campaignName() == null || body.campaignName().isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "campaignName is required.");
+        }
+        String name = body.campaignName().trim();
+        if (name.length() > 150) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "campaignName must be 150 characters or fewer.");
+        }
+        if (body.budget() == null || body.budget().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "budget must be greater than 0.");
+        }
 
-        Long adminId;
-        if (body.get("adminId") != null && !body.get("adminId").toString().isBlank()) {
-            adminId = Long.parseLong(body.get("adminId").toString());
-        } else {
+        String objective = (body.objective() == null || body.objective().isBlank())
+                ? "CONVERSIONS"
+                : body.objective().trim().toUpperCase(Locale.ROOT);
+        if (!VALID_OBJECTIVES.contains(objective)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Unsupported campaign objective. Allowed: " + VALID_OBJECTIVES);
+        }
+
+        BigDecimal budget = body.budget().setScale(2, RoundingMode.HALF_UP);
+        Long actorUserId = null;
+        Long adminId = null;
+        if (authentication != null) {
+            TokenClaims claims = SecurityUtils.requireClaims(authentication);
+            actorUserId = claims.userId();
+            if (SecurityUtils.isAdmin(claims)) {
+                adminId = claims.userId();
+            }
+        }
+        if (adminId == null) {
             List<Long> admins = jdbcTemplate.query(
                     "SELECT user_id FROM admins ORDER BY user_id ASC LIMIT 1",
                     (rs, rowNum) -> rs.getLong("user_id")
             );
-            adminId = admins.isEmpty() ? 1L : admins.get(0);
+            if (admins.isEmpty()) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "No administrator account exists to own the campaign.");
+            }
+            adminId = admins.get(0);
         }
 
         Long newId = jdbcTemplate.queryForObject(
@@ -56,8 +96,11 @@ public class AdAnalyticsController {
         );
 
         jdbcTemplate.update(
-                "INSERT INTO campaign_audit_logs (campaign_id, action, description) VALUES (?, ?, ?)",
-                newId, "CAMPAIGN_CREATED", "Created campaign '" + name + "' with budget $" + budget
+                "INSERT INTO campaign_audit_logs (campaign_id, user_id, action, description) VALUES (?, ?, ?, ?)",
+                newId,
+                actorUserId != null ? actorUserId : adminId,
+                "CAMPAIGN_CREATED",
+                String.format(Locale.US, "Created campaign '%s' with budget BDT %.2f", name, budget.doubleValue())
         );
 
         return ResponseEntity.ok(analyticsRepository.findAllCampaignPerformance());
@@ -66,26 +109,47 @@ public class AdAnalyticsController {
     @PostMapping("/{campaignId}/metrics")
     public ResponseEntity<List<CampaignPerformanceDto>> logAdMetrics(
             @PathVariable Long campaignId,
-            @RequestBody Map<String, Object> body) {
-        long impressions = Long.parseLong(body.get("impressions").toString());
-        long clicks = Long.parseLong(body.get("clicks").toString());
-        long conversions = Long.parseLong(body.get("conversions").toString());
-        double spend = Double.parseDouble(body.get("adSpend").toString());
-        double revenue = Double.parseDouble(body.get("revenue").toString());
+            @RequestBody LogAdMetricsRequest body,
+            Authentication authentication
+    ) {
+        if (body == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Metrics payload is required.");
+        }
+        if (body.impressions() == null || body.impressions() < 0
+                || body.clicks() == null || body.clicks() < 0
+                || body.conversions() == null || body.conversions() < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "impressions, clicks, and conversions must be non-negative integers.");
+        }
+        if (body.adSpend() == null || body.adSpend().compareTo(BigDecimal.ZERO) < 0
+                || body.revenue() == null || body.revenue().compareTo(BigDecimal.ZERO) < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "adSpend and revenue must be non-negative amounts.");
+        }
+
+        Integer exists = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM campaigns WHERE campaign_id = ?", Integer.class, campaignId);
+        if (exists == null || exists == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Campaign not found: " + campaignId);
+        }
+
+        BigDecimal spend = body.adSpend().setScale(2, RoundingMode.HALF_UP);
+        BigDecimal revenue = body.revenue().setScale(2, RoundingMode.HALF_UP);
+        Long actorUserId = authentication != null ? SecurityUtils.requireClaims(authentication).userId() : null;
 
         jdbcTemplate.update(
                 """
                 INSERT INTO ad_metrics (campaign_id, impressions, clicks, conversions, ad_spend, revenue)
                 VALUES (?, ?, ?, ?, ?, ?)
                 """,
-                campaignId, impressions, clicks, conversions, spend, revenue
+                campaignId, body.impressions(), body.clicks(), body.conversions(), spend, revenue
         );
 
         jdbcTemplate.update(
-                "INSERT INTO campaign_audit_logs (campaign_id, action, description) VALUES (?, ?, ?)",
-                campaignId, "METRICS_RECORDED",
-                String.format("Logged %d impressions, %d clicks, $%.2f spend, $%.2f revenue",
-                        impressions, clicks, spend, revenue)
+                "INSERT INTO campaign_audit_logs (campaign_id, user_id, action, description) VALUES (?, ?, ?, ?)",
+                campaignId, actorUserId, "METRICS_RECORDED",
+                String.format(Locale.US, "Logged %d impressions, %d clicks, BDT %.2f spend, BDT %.2f revenue",
+                        body.impressions(), body.clicks(), spend.doubleValue(), revenue.doubleValue())
         );
 
         return ResponseEntity.ok(analyticsRepository.findAllCampaignPerformance());

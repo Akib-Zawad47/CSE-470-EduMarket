@@ -3,12 +3,6 @@ package com.team.edumarket.service;
 import com.team.edumarket.dto.GatewayStatusDto;
 import com.team.edumarket.dto.PaymentDetailsDto;
 import com.team.edumarket.dto.PaymentIntentResponse;
-import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Service;
-
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.URI;
@@ -18,49 +12,48 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.time.YearMonth;
+import java.time.Instant;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
- * Payment Gateway API Client that connects over HTTP to:
- * 1) Stripe PaymentIntents REST API (when Stripe key is provided)
- * 2) SSLCommerz Sandbox REST API (when SSLCommerz store credentials are provided)
- * 3) EduMarket Payment Gateway REST API (/api/v1/payment-gateway or configured external URL)
+ * Payment Gateway service using server-managed credentials, tokenized payment confirmation,
+ * price-snapshot verification, zero-balance settlement, and verified SSLCommerz IPN validation.
+ *
+ * Security invariants:
+ *  - Never accepts gateway secret keys from clients or query parameters.
+ *  - Never accepts or processes raw card PANs, CVC codes, or mobile-wallet PINs.
+ *  - Never marks an SSLCommerz payment PAID on session creation; settlement happens ONLY after
+ *    server-side Order Validation API verification confirms status, tran_id, currency, and exact amount.
+ *  - External HTTP calls run outside database transactions; sandbox intents run in-process (no loopback HTTP).
  */
 @Service
 public class PaymentGatewayService {
 
     private static final String STRIPE_BASE = "https://api.stripe.com/v1";
-    private static final String SSLCOMMERZ_INIT_URL = "https://sandbox.sslcommerz.com/gwprocess/v4/api.php";
+    private static final String SSLCOMMERZ_SANDBOX_INIT = "https://sandbox.sslcommerz.com/gwprocess/v4/api.php";
+    private static final String SSLCOMMERZ_LIVE_INIT = "https://securepay.sslcommerz.com/gwprocess/v4/api.php";
+    private static final String SSLCOMMERZ_SANDBOX_VALIDATE = "https://sandbox.sslcommerz.com/validator/api/validationserverAPI.php";
+    private static final String SSLCOMMERZ_LIVE_VALIDATE = "https://securepay.sslcommerz.com/validator/api/validationserverAPI.php";
+    private static final Pattern RAW_PAN_PATTERN = Pattern.compile(".*\\b\\d{13,19}\\b.*");
+    private static final String SSLCOMMERZ_DISABLED_MSG =
+            "SSLCommerz is temporarily disabled pending verified server-side IPN/callback validation. "
+                    + "Payments cannot be marked PAID on session creation.";
 
-    private final ObjectMapper objectMapper;
-    private final HttpClient httpClient;
-
-    @Value("${server.port:8080}")
-    private int serverPort;
-
-    @Value("${payment.gateway.provider:AUTO}")
-    private String configuredProvider;
-
-    @Value("${payment.gateway.api-url:}")
-    private String configuredGatewayApiUrl;
-
-    @Value("${payment.stripe.secret-key:}")
-    private String configuredStripeKey;
-
-    @Value("${payment.sslcommerz.store-id:}")
-    private String configuredSslStoreId;
-
-    @Value("${payment.sslcommerz.store-passwd:}")
-    private String configuredSslStorePasswd;
-
-    public PaymentGatewayService(ObjectMapper objectMapper) {
-        this.objectMapper = objectMapper;
-        this.httpClient = HttpClient.newBuilder()
-                .version(HttpClient.Version.HTTP_1_1)
-                .connectTimeout(Duration.ofSeconds(8))
-                .build();
-    }
+    private record SandboxIntent(
+            String intentId,
+            String clientSecret,
+            BigDecimal amount,
+            String currency,
+            String paymentMethod,
+            String status,
+            Instant createdAt
+    ) {}
 
     public record GatewayResult(
             boolean inputValid,
@@ -74,17 +67,118 @@ public class PaymentGatewayService {
             String intentId
     ) {}
 
-    public GatewayStatusDto checkGatewayStatus(String providerOverride, String stripeKeyOverride, String sslStoreIdOverride) {
-        String provider = resolveProvider(providerOverride, "Card", stripeKeyOverride, sslStoreIdOverride, configuredSslStorePasswd);
+    public record SslCommerzVerificationResult(
+            boolean verified,
+            String status,
+            String bankTranId,
+            String cardType,
+            String message
+    ) {}
+
+    public record HttpCallResponse(int statusCode, String body) {}
+
+    private final ObjectMapper objectMapper;
+    private final HttpClient httpClient;
+    private final Map<String, SandboxIntent> sandboxIntents = new ConcurrentHashMap<>();
+    private final Map<String, Map<Long, BigDecimal>> intentPriceSnapshots = new ConcurrentHashMap<>();
+
+    @Value("${payment.gateway.provider:AUTO}")
+    private String configuredProvider = "AUTO";
+
+    @Value("${payment.stripe.secret-key:}")
+    private String configuredStripeKey = "";
+
+    @Value("${payment.sslcommerz.enabled:false}")
+    private boolean sslCommerzEnabled = false;
+
+    @Value("${payment.sslcommerz.sandbox:true}")
+    private boolean sslCommerzSandbox = true;
+
+    @Value("${payment.sslcommerz.store-id:}")
+    private String sslCommerzStoreId = "";
+
+    @Value("${payment.sslcommerz.store-passwd:}")
+    private String sslCommerzStorePasswd = "";
+
+    @Value("${payment.sslcommerz.ipn-url:http://localhost:8080/api/v1/checkout/sslcommerz/ipn}")
+    private String sslCommerzIpnUrl = "http://localhost:8080/api/v1/checkout/sslcommerz/ipn";
+
+    @Value("${payment.sslcommerz.success-url:http://localhost:5173/checkout?sslStatus=success}")
+    private String sslCommerzSuccessUrl = "http://localhost:5173/checkout?sslStatus=success";
+
+    @Value("${payment.sslcommerz.fail-url:http://localhost:5173/checkout?sslStatus=failed}")
+    private String sslCommerzFailUrl = "http://localhost:5173/checkout?sslStatus=failed";
+
+    @Value("${payment.sslcommerz.cancel-url:http://localhost:5173/checkout?sslStatus=cancelled}")
+    private String sslCommerzCancelUrl = "http://localhost:5173/checkout?sslStatus=cancelled";
+
+    public PaymentGatewayService(ObjectMapper objectMapper) {
+        this.objectMapper = objectMapper;
+        this.httpClient = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(Duration.ofSeconds(8))
+                .build();
+    }
+
+    public boolean isSslCommerzReady() {
+        return sslCommerzEnabled && !isBlank(sslCommerzStoreId) && !isBlank(sslCommerzStorePasswd);
+    }
+
+    /**
+     * Configures SSLCommerz settings (used for server configuration and unit tests).
+     */
+    void configureSslCommerz(boolean enabled, boolean sandbox, String storeId, String storePasswd) {
+        this.sslCommerzEnabled = enabled;
+        this.sslCommerzSandbox = sandbox;
+        this.sslCommerzStoreId = storeId == null ? "" : storeId;
+        this.sslCommerzStorePasswd = storePasswd == null ? "" : storePasswd;
+    }
+
+    public GatewayStatusDto checkGatewayStatus(String providerOverride) {
+        String requested = normalizeProviderRequest(providerOverride);
         long start = System.currentTimeMillis();
 
+        if ("SSLCOMMERZ".equals(requested)) {
+            if (!isSslCommerzReady()) {
+                return new GatewayStatusDto(
+                        false,
+                        "SSLCommerz (Disabled)",
+                        "DISABLED_PENDING_IPN",
+                        "server-managed",
+                        System.currentTimeMillis() - start,
+                        List.of(),
+                        SSLCOMMERZ_DISABLED_MSG
+                );
+            }
+            return new GatewayStatusDto(
+                    true,
+                    "SSLCommerz Hosted Redirect (" + (sslCommerzSandbox ? "Sandbox" : "Live") + ")",
+                    "SSLCOMMERZ_REDIRECT_IPN",
+                    sslCommerzSandbox ? SSLCOMMERZ_SANDBOX_INIT : SSLCOMMERZ_LIVE_INIT,
+                    System.currentTimeMillis() - start,
+                    List.of("Card", "bKash", "Nagad", "Rocket"),
+                    "SSLCommerz redirect + server-side Order Validation API IPN is configured."
+            );
+        }
+
+        String provider = resolveProvider(requested, "Card");
         if ("STRIPE".equals(provider)) {
-            String key = firstNonBlank(stripeKeyOverride, configuredStripeKey);
+            if (isBlank(configuredStripeKey)) {
+                return new GatewayStatusDto(
+                        false,
+                        "Stripe Sandbox API",
+                        "STRIPE_API",
+                        STRIPE_BASE + "/payment_intents",
+                        System.currentTimeMillis() - start,
+                        List.of("Card"),
+                        "STRIPE_SECRET_KEY is not configured in server environment variables."
+                );
+            }
             try {
                 HttpRequest req = HttpRequest.newBuilder()
                         .uri(URI.create(STRIPE_BASE + "/balance"))
                         .timeout(Duration.ofSeconds(8))
-                        .header("Authorization", "Bearer " + key)
+                        .header("Authorization", "Bearer " + configuredStripeKey.trim())
                         .GET()
                         .build();
                 HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
@@ -92,11 +186,11 @@ public class PaymentGatewayService {
                 if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
                     return new GatewayStatusDto(true, "Stripe Sandbox API", "STRIPE_API",
                             STRIPE_BASE + "/payment_intents", ms, List.of("Card"),
-                            "Connected to Stripe REST API.");
+                            "Connected to Stripe REST API using server-managed credentials.");
                 }
                 return new GatewayStatusDto(false, "Stripe Sandbox API", "STRIPE_API",
                         STRIPE_BASE + "/payment_intents", ms, List.of("Card"),
-                        "Stripe API returned HTTP " + resp.statusCode() + ". Check your sk_test_... key.");
+                        "Stripe API returned HTTP " + resp.statusCode() + ". Verify server STRIPE_SECRET_KEY.");
             } catch (Exception ex) {
                 long ms = System.currentTimeMillis() - start;
                 return new GatewayStatusDto(false, "Stripe Sandbox API", "STRIPE_API",
@@ -105,36 +199,25 @@ public class PaymentGatewayService {
             }
         }
 
-        if ("SSLCOMMERZ".equals(provider)) {
-            return new GatewayStatusDto(true, "SSLCommerz Sandbox API", "SSLCOMMERZ_API",
-                    SSLCOMMERZ_INIT_URL, System.currentTimeMillis() - start,
-                    List.of("Card", "bKash", "Nagad", "Rocket"),
-                    "SSLCommerz Sandbox API configured and ready.");
-        }
+        return new GatewayStatusDto(
+                true,
+                "EduMarket Tokenized Sandbox Gateway",
+                "TOKENIZED_SANDBOX",
+                "in-process",
+                System.currentTimeMillis() - start,
+                List.of("Card", "bKash", "Nagad", "Rocket"),
+                "Connected to EduMarket Tokenized Sandbox Gateway (server-managed)."
+        );
+    }
 
-        String baseUrl = resolveLocalGatewayBaseUrl();
-        try {
-            HttpRequest req = HttpRequest.newBuilder()
-                    .uri(URI.create(baseUrl + "/health"))
-                    .timeout(Duration.ofSeconds(5))
-                    .GET()
-                    .build();
-            HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
-            long ms = System.currentTimeMillis() - start;
-            if (resp.statusCode() >= 200 && resp.statusCode() < 300) {
-                return new GatewayStatusDto(true, "EduMarket Payment Gateway API", "REST_API_SANDBOX",
-                        baseUrl, ms, List.of("Card", "bKash", "Nagad", "Rocket"),
-                        "Connected to Payment Gateway REST API.");
-            }
-            return new GatewayStatusDto(false, "EduMarket Payment Gateway API", "REST_API_SANDBOX",
-                    baseUrl, ms, List.of("Card", "bKash", "Nagad", "Rocket"),
-                    "Gateway API returned HTTP " + resp.statusCode());
-        } catch (Exception ex) {
-            long ms = System.currentTimeMillis() - start;
-            return new GatewayStatusDto(false, "EduMarket Payment Gateway API", "REST_API_SANDBOX",
-                    baseUrl, ms, List.of("Card", "bKash", "Nagad", "Rocket"),
-                    "Gateway API unreachable: " + ex.getMessage());
-        }
+    public PaymentIntentResponse createPaymentIntent(
+            BigDecimal amount,
+            String rawMethod,
+            String customerName,
+            String customerEmail,
+            String providerOverride
+    ) {
+        return createPaymentIntent(amount, rawMethod, customerName, customerEmail, providerOverride, Map.of());
     }
 
     public PaymentIntentResponse createPaymentIntent(
@@ -143,57 +226,409 @@ public class PaymentGatewayService {
             String customerName,
             String customerEmail,
             String providerOverride,
-            String stripeKeyOverride,
-            String sslStoreIdOverride,
-            String sslStorePasswdOverride
+            Map<Long, BigDecimal> coursePriceSnapshots
     ) {
-        String method = normalizeMethod(rawMethod);
-        if (method == null) {
-            method = "Card";
-        }
-        String provider = resolveProvider(providerOverride, method, stripeKeyOverride, sslStoreIdOverride, sslStorePasswdOverride);
+        BigDecimal safeAmount = amount != null ? amount.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
         long start = System.currentTimeMillis();
 
-        if ("STRIPE".equals(provider)) {
-            return createStripePaymentIntent(amount, stripeKeyOverride, start);
+        // $0 checkouts (100% covered by promotions and/or reward points) settle without external gateway minimums
+        if (safeAmount.compareTo(BigDecimal.ZERO) == 0) {
+            String method = normalizeMethod(rawMethod);
+            String effectiveMethod = method != null ? method : "Zero-Balance";
+            PaymentIntentResponse zeroIntent = createZeroBalanceIntent(effectiveMethod, start);
+            recordPriceSnapshot(zeroIntent.intentId(), coursePriceSnapshots);
+            return zeroIntent;
         }
-        if ("SSLCOMMERZ".equals(provider)) {
-            return createSslCommerzSession(amount, customerName, customerEmail, sslStoreIdOverride, sslStorePasswdOverride, start);
+
+        String method = normalizeMethod(rawMethod);
+        if (method == null) {
+            return new PaymentIntentResponse(false, null, null, "Payment Gateway", "INVALID_METHOD",
+                    safeAmount, "BDT", null, 0L, "Unsupported payment method. Choose Card, bKash, Nagad, or Rocket.");
         }
-        return createGatewayRestIntent(amount, method, start);
+
+        String requested = normalizeProviderRequest(providerOverride);
+        if ("SSLCOMMERZ".equals(requested)) {
+            if (!isSslCommerzReady()) {
+                return new PaymentIntentResponse(
+                        false, null, null, "SSLCommerz (Disabled)", "DISABLED",
+                        safeAmount, "BDT", null, 0L, SSLCOMMERZ_DISABLED_MSG
+                );
+            }
+            String tranId = "SSL-" + UUID.randomUUID().toString().replace("-", "").substring(0, 14).toUpperCase(Locale.ROOT);
+            PaymentIntentResponse sslResp = createSslCommerzRedirectSession(
+                    safeAmount, "BDT", tranId, customerName, customerEmail, "EduMarket Course Enrollment"
+            );
+            if (sslResp.success() && sslResp.intentId() != null) {
+                recordPriceSnapshot(sslResp.intentId(), coursePriceSnapshots);
+            }
+            return sslResp;
+        }
+
+        String provider = resolveProvider(requested, method);
+        PaymentIntentResponse response = "STRIPE".equals(provider)
+                ? createStripePaymentIntent(safeAmount, start)
+                : createSandboxIntent(safeAmount, method, start);
+        if (response.success() && response.intentId() != null) {
+            recordPriceSnapshot(response.intentId(), coursePriceSnapshots);
+        }
+        return response;
     }
 
-    public GatewayResult authorize(String rawMethod, PaymentDetailsDto details, BigDecimal amount,
-                                   String studentName, String studentEmail) {
+    /**
+     * Initiates a hosted SSLCommerz redirect session.
+     * IMPORTANT: This NEVER marks a payment PAID. It returns status PENDING_REDIRECT and a GatewayPageURL.
+     */
+    public PaymentIntentResponse createSslCommerzRedirectSession(
+            BigDecimal amount,
+            String currency,
+            String tranId,
+            String customerName,
+            String customerEmail,
+            String productName
+    ) {
+        long start = System.currentTimeMillis();
+        BigDecimal safeAmount = amount != null ? amount.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        String effectiveCurrency = isBlank(currency) ? "BDT" : currency.trim().toUpperCase(Locale.ROOT);
+
+        if (!isSslCommerzReady()) {
+            return new PaymentIntentResponse(
+                    false, null, null, "SSLCommerz (Disabled)", "DISABLED",
+                    safeAmount, effectiveCurrency, null, 0L, SSLCOMMERZ_DISABLED_MSG
+            );
+        }
+
+        String initEndpoint = sslCommerzSandbox ? SSLCOMMERZ_SANDBOX_INIT : SSLCOMMERZ_LIVE_INIT;
+        Map<String, String> params = new LinkedHashMap<>();
+        params.put("store_id", sslCommerzStoreId.trim());
+        params.put("store_passwd", sslCommerzStorePasswd.trim());
+        params.put("total_amount", safeAmount.toPlainString());
+        params.put("currency", effectiveCurrency);
+        params.put("tran_id", tranId);
+        params.put("success_url", sslCommerzSuccessUrl);
+        params.put("fail_url", sslCommerzFailUrl);
+        params.put("cancel_url", sslCommerzCancelUrl);
+        params.put("ipn_url", sslCommerzIpnUrl);
+        params.put("product_name", firstNonBlank(productName, "EduMarket Course Enrollment"));
+        params.put("product_category", "Education");
+        params.put("product_profile", "non-physical-goods");
+        params.put("shipping_method", "NO");
+        params.put("cus_name", firstNonBlank(customerName, "EduMarket Student"));
+        params.put("cus_email", firstNonBlank(customerEmail, "student@edumarket.local"));
+        params.put("cus_add1", "Online");
+        params.put("cus_city", "Dhaka");
+        params.put("cus_country", "Bangladesh");
+        params.put("cus_phone", "01700000000");
+
+        try {
+            HttpCallResponse resp = sendFormPost(URI.create(initEndpoint), params);
+            long ms = System.currentTimeMillis() - start;
+            JsonNode json = objectMapper.readTree(resp.body());
+            String apiStatus = json.path("status").asText("");
+            String gatewayPageUrl = json.path("GatewayPageURL").asText("");
+            if (resp.statusCode() >= 200 && resp.statusCode() < 300
+                    && "SUCCESS".equalsIgnoreCase(apiStatus)
+                    && !gatewayPageUrl.isBlank()) {
+                return new PaymentIntentResponse(
+                        true,
+                        tranId,
+                        null,
+                        "SSLCommerz Hosted Redirect",
+                        "PENDING_REDIRECT",
+                        safeAmount,
+                        effectiveCurrency,
+                        gatewayPageUrl,
+                        ms,
+                        "SSLCommerz session created. Complete payment on SSLCommerz; enrollment activates only after verified server-side IPN validation."
+                );
+            }
+            String err = json.path("failedreason").asText("SSLCommerz rejected session initialization.");
+            return new PaymentIntentResponse(false, tranId, null, "SSLCommerz Hosted Redirect", "FAILED",
+                    safeAmount, effectiveCurrency, null, ms, err);
+        } catch (Exception ex) {
+            return new PaymentIntentResponse(false, tranId, null, "SSLCommerz Hosted Redirect", "ERROR",
+                    safeAmount, effectiveCurrency, null, System.currentTimeMillis() - start,
+                    "SSLCommerz connection error: " + ex.getMessage());
+        }
+    }
+
+    /**
+     * Performs authoritative server-side verification against the SSLCommerz Order Validation API.
+     * Strictly verifies status (VALID/VALIDATED), tran_id, currency, and exact 2-decimal amount.
+     */
+    public SslCommerzVerificationResult verifySslCommerzValidation(
+            String expectedTranId,
+            String valId,
+            BigDecimal expectedAmount,
+            String expectedCurrency
+    ) {
+        if (!isSslCommerzReady()) {
+            return new SslCommerzVerificationResult(false, "DISABLED", null, null, SSLCOMMERZ_DISABLED_MSG);
+        }
+        if (isBlank(expectedTranId) || isBlank(valId)) {
+            return new SslCommerzVerificationResult(false, "INVALID_INPUT", null, null,
+                    "Both tran_id and val_id are required for SSLCommerz verification.");
+        }
+        if (expectedAmount == null || expectedAmount.compareTo(BigDecimal.ZERO) < 0) {
+            return new SslCommerzVerificationResult(false, "INVALID_AMOUNT", null, null,
+                    "Expected amount is invalid.");
+        }
+
+        String validateBase = sslCommerzSandbox ? SSLCOMMERZ_SANDBOX_VALIDATE : SSLCOMMERZ_LIVE_VALIDATE;
+        String query = formEncode(Map.of(
+                "val_id", valId.trim(),
+                "store_id", sslCommerzStoreId.trim(),
+                "store_passwd", sslCommerzStorePasswd.trim(),
+                "format", "json"
+        ));
+        URI uri = URI.create(validateBase + "?" + query);
+
+        try {
+            HttpCallResponse resp = sendGet(uri);
+            if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
+                return new SslCommerzVerificationResult(false, "HTTP_ERROR", null, null,
+                        "SSLCommerz Order Validation API returned HTTP " + resp.statusCode() + ".");
+            }
+
+            JsonNode json = objectMapper.readTree(resp.body());
+            String status = json.path("status").asText("");
+            String returnedTranId = json.path("tran_id").asText("");
+            String bankTranId = json.path("bank_tran_id").asText("");
+            String cardType = json.path("card_type").asText("");
+            String returnedCurrency = firstNonBlank(json.path("currency_type").asText(""), json.path("currency").asText(""));
+            String rawAmount = firstNonBlank(json.path("currency_amount").asText(""), json.path("amount").asText(""));
+
+            if (!"VALID".equalsIgnoreCase(status) && !"VALIDATED".equalsIgnoreCase(status)) {
+                return new SslCommerzVerificationResult(false, status.isBlank() ? "INVALID" : status,
+                        bankTranId, cardType, "SSLCommerz validation status was not VALID/VALIDATED: " + status);
+            }
+            if (!expectedTranId.trim().equals(returnedTranId.trim())) {
+                return new SslCommerzVerificationResult(false, "TRAN_ID_MISMATCH", bankTranId, cardType,
+                        "SSLCommerz tran_id mismatch.");
+            }
+
+            String targetCurrency = isBlank(expectedCurrency) ? "BDT" : expectedCurrency.trim().toUpperCase(Locale.ROOT);
+            if (!returnedCurrency.isBlank() && !targetCurrency.equalsIgnoreCase(returnedCurrency)) {
+                return new SslCommerzVerificationResult(false, "CURRENCY_MISMATCH", bankTranId, cardType,
+                        "SSLCommerz currency mismatch: expected " + targetCurrency + " but received " + returnedCurrency + ".");
+            }
+
+            BigDecimal validatedAmount;
+            try {
+                validatedAmount = new BigDecimal(rawAmount).setScale(2, RoundingMode.HALF_UP);
+            } catch (Exception parseEx) {
+                return new SslCommerzVerificationResult(false, "AMOUNT_PARSE_ERROR", bankTranId, cardType,
+                        "SSLCommerz returned unparseable amount.");
+            }
+            BigDecimal expectedScaled = expectedAmount.setScale(2, RoundingMode.HALF_UP);
+            if (validatedAmount.compareTo(expectedScaled) != 0) {
+                return new SslCommerzVerificationResult(false, "AMOUNT_MISMATCH", bankTranId, cardType,
+                        "SSLCommerz amount mismatch: expected " + expectedScaled + " but validated " + validatedAmount + ".");
+            }
+
+            return new SslCommerzVerificationResult(
+                    true,
+                    status.toUpperCase(Locale.ROOT),
+                    bankTranId,
+                    cardType,
+                    "SSLCommerz transaction verified via Order Validation API."
+            );
+        } catch (Exception ex) {
+            return new SslCommerzVerificationResult(false, "ERROR", null, null,
+                    "SSLCommerz verification call failed: " + ex.getMessage());
+        }
+    }
+
+    /**
+     * Verifies that the course prices at checkout match the price snapshot captured when the intent was created.
+     * Prevents concurrent Admin staged-revision promotions from creating an invoice/authorization mismatch.
+     */
+    public boolean verifyPriceSnapshot(String intentId, Map<Long, BigDecimal> currentCoursePrices) {
+        if (isBlank(intentId)) {
+            return true;
+        }
+        Map<Long, BigDecimal> snapshot = intentPriceSnapshots.get(intentId.trim());
+        if (snapshot == null || snapshot.isEmpty()) {
+            return true;
+        }
+        if (currentCoursePrices == null || snapshot.size() != currentCoursePrices.size()) {
+            return false;
+        }
+        for (Map.Entry<Long, BigDecimal> entry : snapshot.entrySet()) {
+            BigDecimal current = currentCoursePrices.get(entry.getKey());
+            if (current == null || current.setScale(2, RoundingMode.HALF_UP).compareTo(entry.getValue()) != 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public GatewayResult authorize(
+            String rawMethod,
+            PaymentDetailsDto details,
+            BigDecimal amount,
+            String studentName,
+            String studentEmail
+    ) {
         PaymentDetailsDto safeDetails = details != null ? details : new PaymentDetailsDto();
+        BigDecimal safeAmount = amount != null ? amount.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+
+        // $0 checkouts settle cleanly without calling external gateway APIs (avoids Stripe/SSLCommerz minimum-charge errors)
+        if (safeAmount.compareTo(BigDecimal.ZERO) == 0) {
+            String method = normalizeMethod(rawMethod);
+            String effectiveMethod = method != null ? method : "Zero-Balance";
+            String intentId = firstNonBlank(safeDetails.getIntentId(), "");
+            if (!intentId.isBlank()) {
+                SandboxIntent existing = sandboxIntents.get(intentId);
+                if (existing != null) {
+                    if (!"ZERO_BALANCE_READY".equals(existing.status()) && !"REQUIRES_CONFIRMATION".equals(existing.status())) {
+                        return new GatewayResult(false,
+                                List.of("Zero-balance payment intent has already been processed (" + existing.status() + ")."),
+                                false, effectiveMethod, null, null,
+                                "Duplicate zero-balance settlement blocked",
+                                "Zero-Balance Settlement", intentId);
+                    }
+                    if (existing.amount().compareTo(BigDecimal.ZERO) != 0) {
+                        return new GatewayResult(false,
+                                List.of("Payment intent amount mismatch. Please re-initialize checkout."),
+                                false, effectiveMethod, null, null,
+                                "Payment amount verification failed",
+                                "Zero-Balance Settlement", intentId);
+                    }
+                    updateSandboxIntent(intentId, "SUCCEEDED");
+                }
+            }
+            String txRef = "TXN-ZERO-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT);
+            return new GatewayResult(
+                    true,
+                    List.of(),
+                    true,
+                    effectiveMethod,
+                    "Covered by Promotions / Reward Points",
+                    txRef,
+                    "Zero-balance checkout settled without external gateway charge.",
+                    "Zero-Balance Settlement",
+                    intentId.isBlank() ? null : intentId
+            );
+        }
+
         String method = normalizeMethod(rawMethod);
         if (method == null) {
             return new GatewayResult(false,
                     List.of("Unsupported payment method. Choose Card, bKash, Nagad, or Rocket."),
                     false, rawMethod, null, null, "Invalid payment method",
-                    "EduMarket Payment Gateway API", safeDetails.getIntentId());
+                    "EduMarket Tokenized Sandbox Gateway", safeDetails.getIntentId());
         }
 
-        String provider = resolveProvider(
-                safeDetails.getGatewayProvider(),
-                method,
-                safeDetails.getStripeSecretKey(),
-                safeDetails.getSslStoreId(),
-                safeDetails.getSslStorePasswd()
-        );
+        String requested = normalizeProviderRequest(safeDetails.getGatewayProvider());
+        if ("SSLCOMMERZ".equals(requested)) {
+            return new GatewayResult(
+                    true,
+                    List.of(),
+                    false,
+                    method,
+                    maskSource(method, safeDetails),
+                    firstNonBlank(safeDetails.getIntentId(), "SSL-PENDING"),
+                    isSslCommerzReady()
+                            ? "SSLCommerz payments cannot be directly authorized without server-side IPN Order Validation."
+                            : SSLCOMMERZ_DISABLED_MSG,
+                    isSslCommerzReady() ? "SSLCommerz Hosted Redirect" : "SSLCommerz (Disabled)",
+                    safeDetails.getIntentId()
+            );
+        }
 
+        List<String> validationErrors = validateTokenizedDetails(method, safeDetails);
+        if (!validationErrors.isEmpty()) {
+            return new GatewayResult(
+                    false,
+                    validationErrors,
+                    false,
+                    method,
+                    null,
+                    null,
+                    "Payment details validation failed",
+                    "EduMarket Tokenized Sandbox Gateway",
+                    safeDetails.getIntentId()
+            );
+        }
+
+        String provider = resolveProvider(requested, method);
         if ("STRIPE".equals(provider)) {
-            return authorizeViaStripeApi(safeDetails, amount);
+            return authorizeViaStripeApi(safeDetails, safeAmount);
         }
-        if ("SSLCOMMERZ".equals(provider)) {
-            return authorizeViaSslCommerzApi(method, safeDetails, amount, studentName, studentEmail);
-        }
-        return authorizeViaRestGatewayApi(method, safeDetails, amount);
+        return authorizeViaSandboxGateway(method, safeDetails, safeAmount);
     }
 
-    private PaymentIntentResponse createStripePaymentIntent(BigDecimal amount, String stripeKeyOverride, long start) {
-        String key = firstNonBlank(stripeKeyOverride, configuredStripeKey);
-        long cents = amount.max(BigDecimal.ONE).multiply(BigDecimal.valueOf(100)).setScale(0, RoundingMode.HALF_UP).longValue();
+    public boolean isSslCommerzRequested(String providerOverride) {
+        return "SSLCOMMERZ".equals(normalizeProviderRequest(providerOverride));
+    }
+
+    protected HttpCallResponse sendFormPost(URI uri, Map<String, String> params) throws Exception {
+        String form = formEncode(params);
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(uri)
+                .timeout(Duration.ofSeconds(12))
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString(form))
+                .build();
+        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+        return new HttpCallResponse(resp.statusCode(), resp.body());
+    }
+
+    protected HttpCallResponse sendGet(URI uri) throws Exception {
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(uri)
+                .timeout(Duration.ofSeconds(12))
+                .GET()
+                .build();
+        HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+        return new HttpCallResponse(resp.statusCode(), resp.body());
+    }
+
+    private void recordPriceSnapshot(String intentId, Map<Long, BigDecimal> coursePriceSnapshots) {
+        if (isBlank(intentId) || coursePriceSnapshots == null || coursePriceSnapshots.isEmpty()) {
+            return;
+        }
+        Map<Long, BigDecimal> normalized = new LinkedHashMap<>();
+        coursePriceSnapshots.forEach((courseId, price) -> {
+            if (courseId != null && price != null) {
+                normalized.put(courseId, price.setScale(2, RoundingMode.HALF_UP));
+            }
+        });
+        if (!normalized.isEmpty()) {
+            intentPriceSnapshots.put(intentId.trim(), Collections.unmodifiableMap(normalized));
+        }
+    }
+
+    private PaymentIntentResponse createZeroBalanceIntent(String method, long start) {
+        String intentId = "pi_zero_" + UUID.randomUUID().toString().replace("-", "").substring(0, 14);
+        BigDecimal zero = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        SandboxIntent record = new SandboxIntent(
+                intentId, null, zero, "BDT", method, "ZERO_BALANCE_READY", Instant.now()
+        );
+        sandboxIntents.put(intentId, record);
+        return new PaymentIntentResponse(
+                true,
+                intentId,
+                null,
+                "Zero-Balance Settlement",
+                record.status(),
+                zero,
+                "BDT",
+                null,
+                System.currentTimeMillis() - start,
+                "Net payable is ৳0.00 (BDT). No external payment charge required."
+        );
+    }
+
+    private PaymentIntentResponse createStripePaymentIntent(BigDecimal amount, long start) {
+        if (isBlank(configuredStripeKey)) {
+            return new PaymentIntentResponse(false, null, null, "Stripe Sandbox API", "MISCONFIGURED",
+                    amount, "USD", null, 0L, "STRIPE_SECRET_KEY is not configured on the server.");
+        }
+        long cents = amount.max(new BigDecimal("0.50"))
+                .multiply(BigDecimal.valueOf(100))
+                .setScale(0, RoundingMode.HALF_UP)
+                .longValue();
         try {
             String form = formEncode(Map.of(
                     "amount", String.valueOf(cents),
@@ -203,7 +638,7 @@ public class PaymentGatewayService {
             HttpRequest req = HttpRequest.newBuilder()
                     .uri(URI.create(STRIPE_BASE + "/payment_intents"))
                     .timeout(Duration.ofSeconds(10))
-                    .header("Authorization", "Bearer " + key)
+                    .header("Authorization", "Bearer " + configuredStripeKey.trim())
                     .header("Content-Type", "application/x-www-form-urlencoded")
                     .POST(HttpRequest.BodyPublishers.ofString(form))
                     .build();
@@ -234,118 +669,48 @@ public class PaymentGatewayService {
         }
     }
 
-    private PaymentIntentResponse createSslCommerzSession(
-            BigDecimal amount, String customerName, String customerEmail,
-            String storeIdOverride, String storePasswdOverride, long start
-    ) {
-        String storeId = firstNonBlank(storeIdOverride, configuredSslStoreId);
-        String storePasswd = firstNonBlank(storePasswdOverride, configuredSslStorePasswd);
-        String tranId = "EM-" + UUID.randomUUID().toString().substring(0, 10).toUpperCase(Locale.ROOT);
-        BigDecimal payable = amount.max(BigDecimal.TEN).setScale(2, RoundingMode.HALF_UP);
+    private PaymentIntentResponse createSandboxIntent(BigDecimal amount, String method, long start) {
+        String intentId = "pi_em_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16);
+        String clientSecret = intentId + "_secret_" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
+        BigDecimal safeAmount = amount != null ? amount.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO;
 
-        try {
-            Map<String, String> params = new LinkedHashMap<>();
-            params.put("store_id", storeId);
-            params.put("store_passwd", storePasswd);
-            params.put("total_amount", payable.toPlainString());
-            params.put("currency", "BDT");
-            params.put("tran_id", tranId);
-            params.put("success_url", "http://localhost:5173/invoices");
-            params.put("fail_url", "http://localhost:5173/checkout");
-            params.put("cancel_url", "http://localhost:5173/checkout");
-            params.put("cus_name", firstNonBlank(customerName, "EduMarket Student"));
-            params.put("cus_email", firstNonBlank(customerEmail, "student@edumarket.test"));
-            params.put("cus_add1", "Dhaka");
-            params.put("cus_city", "Dhaka");
-            params.put("cus_country", "Bangladesh");
-            params.put("cus_phone", "01712345678");
-            params.put("shipping_method", "NO");
-            params.put("product_name", "EduMarket Course Enrollment");
-            params.put("product_category", "Education");
-            params.put("product_profile", "non-physical-goods");
+        SandboxIntent record = new SandboxIntent(
+                intentId, clientSecret, safeAmount, "BDT", method, "REQUIRES_CONFIRMATION", Instant.now()
+        );
+        sandboxIntents.put(intentId, record);
 
-            HttpRequest req = HttpRequest.newBuilder()
-                    .uri(URI.create(SSLCOMMERZ_INIT_URL))
-                    .timeout(Duration.ofSeconds(12))
-                    .header("Content-Type", "application/x-www-form-urlencoded")
-                    .POST(HttpRequest.BodyPublishers.ofString(formEncode(params)))
-                    .build();
-            HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
-            long ms = System.currentTimeMillis() - start;
-            JsonNode json = objectMapper.readTree(resp.body());
-            if ("SUCCESS".equalsIgnoreCase(json.path("status").asText())) {
-                return new PaymentIntentResponse(
-                        true,
-                        tranId,
-                        json.path("sessionkey").asText(),
-                        "SSLCommerz Sandbox API",
-                        "SESSION_CREATED",
-                        payable,
-                        "BDT",
-                        json.path("GatewayPageURL").asText(null),
-                        ms,
-                        "SSLCommerz sandbox session created."
-                );
-            }
-            return new PaymentIntentResponse(false, tranId, null, "SSLCommerz Sandbox API", "FAILED",
-                    payable, "BDT", null, ms,
-                    json.path("failedreason").asText("SSLCommerz sandbox rejected session."));
-        } catch (Exception ex) {
-            return new PaymentIntentResponse(false, tranId, null, "SSLCommerz Sandbox API", "ERROR",
-                    payable, "BDT", null, System.currentTimeMillis() - start,
-                    "SSLCommerz API connection error: " + ex.getMessage());
-        }
-    }
-
-    private PaymentIntentResponse createGatewayRestIntent(BigDecimal amount, String method, long start) {
-        String baseUrl = resolveLocalGatewayBaseUrl();
-        try {
-            String jsonBody = objectMapper.writeValueAsString(Map.of(
-                    "amount", amount,
-                    "currency", "USD",
-                    "paymentMethod", method
-            ));
-            HttpRequest req = HttpRequest.newBuilder()
-                    .uri(URI.create(baseUrl + "/intents"))
-                    .timeout(Duration.ofSeconds(6))
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(jsonBody))
-                    .build();
-            HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
-            long ms = System.currentTimeMillis() - start;
-            JsonNode json = objectMapper.readTree(resp.body());
-            return new PaymentIntentResponse(
-                    json.path("success").asBoolean(resp.statusCode() < 300),
-                    json.path("intentId").asText(),
-                    json.path("clientSecret").asText(),
-                    json.path("provider").asText("EduMarket Payment Gateway API"),
-                    json.path("status").asText("REQUIRES_CONFIRMATION"),
-                    amount,
-                    "USD",
-                    null,
-                    ms,
-                    json.path("message").asText("Payment intent created.")
-            );
-        } catch (Exception ex) {
-            return new PaymentIntentResponse(false, null, null, "EduMarket Payment Gateway API", "ERROR",
-                    amount, "USD", null, System.currentTimeMillis() - start,
-                    "Payment Gateway API error: " + ex.getMessage());
-        }
+        return new PaymentIntentResponse(
+                true,
+                intentId,
+                clientSecret,
+                "EduMarket Tokenized Sandbox Gateway",
+                record.status(),
+                safeAmount,
+                "BDT",
+                null,
+                System.currentTimeMillis() - start,
+                "Tokenized sandbox payment intent created."
+        );
     }
 
     private GatewayResult authorizeViaStripeApi(PaymentDetailsDto details, BigDecimal amount) {
-        List<String> errors = validateCardDetails(details);
-        if (!errors.isEmpty()) {
-            return new GatewayResult(false, errors, false, "Card", null, null,
-                    "Card validation failed", "Stripe Sandbox API", details.getIntentId());
+        if (isBlank(configuredStripeKey)) {
+            return new GatewayResult(true, List.of(), false, "Card", maskSource("Card", details),
+                    "STRIPE-MISCONFIGURED",
+                    "STRIPE_SECRET_KEY is not configured on the server.",
+                    "Stripe Sandbox API", details.getIntentId());
         }
 
-        String key = firstNonBlank(details.getStripeSecretKey(), configuredStripeKey);
-        String digits = trim(details.getCardNumber()).replaceAll("[\\s-]+", "");
-        String masked = "Card ending in **** " + digits.substring(digits.length() - 4);
-        boolean shouldDecline = details.isSimulateFailure() || digits.endsWith("0002");
-        String stripePm = shouldDecline ? "pm_card_chargeDeclined" : "pm_card_visa";
-        long cents = amount.max(BigDecimal.ONE).multiply(BigDecimal.valueOf(100)).setScale(0, RoundingMode.HALF_UP).longValue();
+        String token = trim(details.getPaymentToken());
+        String masked = maskSource("Card", details);
+        boolean shouldDecline = details.isSimulateFailure() || token.toLowerCase(Locale.ROOT).contains("decline");
+        String stripePm = shouldDecline
+                ? "pm_card_chargeDeclined"
+                : (token.startsWith("pm_") ? token : "pm_card_visa");
+        long cents = amount.max(new BigDecimal("0.50"))
+                .multiply(BigDecimal.valueOf(100))
+                .setScale(0, RoundingMode.HALF_UP)
+                .longValue();
 
         try {
             String form = formEncode(Map.of(
@@ -359,7 +724,7 @@ public class PaymentGatewayService {
             HttpRequest req = HttpRequest.newBuilder()
                     .uri(URI.create(STRIPE_BASE + "/payment_intents"))
                     .timeout(Duration.ofSeconds(12))
-                    .header("Authorization", "Bearer " + key)
+                    .header("Authorization", "Bearer " + configuredStripeKey.trim())
                     .header("Content-Type", "application/x-www-form-urlencoded")
                     .POST(HttpRequest.BodyPublishers.ofString(form))
                     .build();
@@ -370,7 +735,8 @@ public class PaymentGatewayService {
                     && "succeeded".equalsIgnoreCase(json.path("status").asText())) {
                 String intentId = json.path("id").asText();
                 return new GatewayResult(true, List.of(), true, "Card", masked, intentId,
-                        "Card payment authorized via Stripe Sandbox API.", "Stripe Sandbox API", intentId);
+                        "Tokenized card payment authorized via Stripe Sandbox API.",
+                        "Stripe Sandbox API", intentId);
             }
 
             String errMsg = json.path("error").path("message").asText("Stripe declined the payment.");
@@ -386,169 +752,119 @@ public class PaymentGatewayService {
         }
     }
 
-    private GatewayResult authorizeViaSslCommerzApi(
-            String method, PaymentDetailsDto details, BigDecimal amount, String studentName, String studentEmail
-    ) {
-        List<String> errors = "Card".equals(method)
-                ? validateCardDetails(details)
-                : validateWalletDetails(method, details);
-        if (!errors.isEmpty()) {
-            return new GatewayResult(false, errors, false, method, null, null,
-                    method + " validation failed", "SSLCommerz Sandbox API", details.getIntentId());
+    private GatewayResult authorizeViaSandboxGateway(String method, PaymentDetailsDto details, BigDecimal amount) {
+        String intentId = firstNonBlank(details.getIntentId(), "");
+        if (intentId.isBlank()) {
+            return new GatewayResult(false,
+                    List.of("Missing verified payment intent ID. Initialize a payment intent before confirming checkout."),
+                    false, method, null, null,
+                    "Missing payment intent",
+                    "EduMarket Tokenized Sandbox Gateway", null);
         }
 
+        SandboxIntent existing = sandboxIntents.get(intentId);
+        if (existing == null) {
+            return new GatewayResult(false,
+                    List.of("Payment intent not found or expired. Please restart checkout."),
+                    false, method, null, null,
+                    "Unknown payment intent",
+                    "EduMarket Tokenized Sandbox Gateway", intentId);
+        }
+
+        if (!"REQUIRES_CONFIRMATION".equals(existing.status())) {
+            return new GatewayResult(false,
+                    List.of("Payment intent has already been processed (" + existing.status() + ")."),
+                    false, method, null, null,
+                    "Duplicate payment intent confirmation blocked",
+                    "EduMarket Tokenized Sandbox Gateway", intentId);
+        }
+
+        BigDecimal expectedAmount = amount != null ? amount.setScale(2, RoundingMode.HALF_UP) : BigDecimal.ZERO;
+        if (existing.amount().compareTo(expectedAmount) != 0) {
+            return new GatewayResult(false,
+                    List.of("Payment intent amount mismatch. Please re-initialize checkout."),
+                    false, method, null, null,
+                    "Payment amount verification failed",
+                    "EduMarket Tokenized Sandbox Gateway", intentId);
+        }
+
+        String token = trim(details.getPaymentToken());
         String masked = maskSource(method, details);
-        if (details.isSimulateFailure()
-                || ("Card".equals(method) && trim(details.getCardNumber()).replaceAll("[\\s-]+", "").endsWith("0002"))
-                || (!"Card".equals(method) && trim(details.getWalletPhone()).replaceAll("[\\s-]+", "").endsWith("0000"))) {
-            return new GatewayResult(true, List.of(), false, method, masked,
-                    firstNonBlank(details.getIntentId(), "SSL-DECLINED"),
-                    method + " payment declined by SSLCommerz Sandbox.",
-                    "SSLCommerz Sandbox API", details.getIntentId());
+        String txRef = "TXN-" + method.toUpperCase(Locale.ROOT) + "-"
+                + UUID.randomUUID().toString().substring(0, 8).toUpperCase(Locale.ROOT);
+
+        if (details.isSimulateFailure() || token.toLowerCase(Locale.ROOT).contains("decline")) {
+            updateSandboxIntent(intentId, "DECLINED");
+            return new GatewayResult(true, List.of(), false, method, masked, txRef,
+                    method + " payment declined by sandbox gateway.",
+                    "EduMarket Tokenized Sandbox Gateway", intentId);
         }
 
-        PaymentIntentResponse session = createSslCommerzSession(
-                amount, studentName, studentEmail,
-                details.getSslStoreId(), details.getSslStorePasswd(), System.currentTimeMillis());
-
-        if (session.success()) {
-            return new GatewayResult(true, List.of(), true, method, masked, session.intentId(),
-                    method + " payment authorized via SSLCommerz Sandbox API.",
-                    "SSLCommerz Sandbox API", session.intentId());
-        }
-
-        return new GatewayResult(true, List.of(), false, method, masked,
-                firstNonBlank(session.intentId(), "SSL-ERR"),
-                session.message(), "SSLCommerz Sandbox API", session.intentId());
+        updateSandboxIntent(intentId, "SUCCEEDED");
+        return new GatewayResult(true, List.of(), true, method, masked, txRef,
+                method + " payment authorized via EduMarket Tokenized Sandbox Gateway.",
+                "EduMarket Tokenized Sandbox Gateway", intentId);
     }
 
-    private GatewayResult authorizeViaRestGatewayApi(String method, PaymentDetailsDto details, BigDecimal amount) {
-        String baseUrl = resolveLocalGatewayBaseUrl();
-        try {
-            Map<String, Object> payload = new LinkedHashMap<>();
-            payload.put("intentId", firstNonBlank(details.getIntentId(), ""));
-            payload.put("paymentMethod", method);
-            payload.put("amount", amount);
-            payload.put("paymentDetails", details);
-
-            HttpRequest req = HttpRequest.newBuilder()
-                    .uri(URI.create(baseUrl + "/authorize"))
-                    .timeout(Duration.ofSeconds(8))
-                    .header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(payload)))
-                    .build();
-
-            HttpResponse<String> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
-            if (resp.statusCode() >= 400) {
-                return new GatewayResult(true, List.of(), false, method, maskSource(method, details),
-                        "GW-HTTP-" + resp.statusCode(),
-                        "Payment Gateway API returned HTTP " + resp.statusCode(),
-                        "EduMarket Payment Gateway API", details.getIntentId());
-            }
-
-            JsonNode json = objectMapper.readTree(resp.body());
-            List<String> validationErrors = json.has("validationErrors") && json.get("validationErrors").isArray()
-                    ? objectMapper.convertValue(json.get("validationErrors"), new TypeReference<>() {})
-                    : List.of();
-
-            return new GatewayResult(
-                    json.path("inputValid").asBoolean(false),
-                    validationErrors,
-                    json.path("approved").asBoolean(false),
-                    json.path("normalizedMethod").asText(method),
-                    blankToNull(json.path("maskedSource").asText(null)),
-                    blankToNull(json.path("transactionRef").asText(null)),
-                    json.path("message").asText("Processed via Payment Gateway API."),
-                    json.path("gatewayProvider").asText("EduMarket Payment Gateway API"),
-                    blankToNull(json.path("intentId").asText(null))
-            );
-        } catch (Exception ex) {
-            return new GatewayResult(true, List.of(), false, method, maskSource(method, details),
-                    "GW-CONN-ERR",
-                    "Unable to connect to Payment Gateway API at " + baseUrl + ": " + ex.getMessage(),
-                    "EduMarket Payment Gateway API", details.getIntentId());
+    private void updateSandboxIntent(String intentId, String newStatus) {
+        SandboxIntent existing = sandboxIntents.get(intentId);
+        if (existing != null) {
+            sandboxIntents.put(intentId, new SandboxIntent(
+                    existing.intentId(), existing.clientSecret(), existing.amount(),
+                    existing.currency(), existing.paymentMethod(), newStatus, existing.createdAt()
+            ));
         }
     }
 
-    private String resolveProvider(
-            String providerOverride,
-            String method,
-            String stripeKeyOverride,
-            String sslStoreIdOverride,
-            String sslStorePasswdOverride
-    ) {
-        String requested = firstNonBlank(providerOverride, configuredProvider);
-        String upper = requested == null ? "AUTO" : requested.trim().toUpperCase(Locale.ROOT);
-        String stripeKey = firstNonBlank(stripeKeyOverride, configuredStripeKey);
-        String sslId = firstNonBlank(sslStoreIdOverride, configuredSslStoreId);
-        String sslPass = firstNonBlank(sslStorePasswdOverride, configuredSslStorePasswd);
+    private List<String> validateTokenizedDetails(String method, PaymentDetailsDto details) {
+        List<String> errors = new ArrayList<>();
+        String payerName = trim(details.getPayerName());
+        String token = trim(details.getPaymentToken());
+        String walletHint = trim(details.getWalletAccountHint());
 
-        if ("STRIPE".equals(upper) && "Card".equals(method) && !stripeKey.isBlank()) {
+        if (payerName.length() < 2) {
+            errors.add("Payer name is required.");
+        }
+        if (token.isEmpty()) {
+            errors.add("A gateway payment token is required (raw card numbers and wallet PINs are not accepted).");
+        } else if (RAW_PAN_PATTERN.matcher(token.replaceAll("[\\s-]+", "")).matches()) {
+            errors.add("Raw card numbers cannot be transmitted to EduMarket. Use a tokenized gateway payment token.");
+        } else if (!token.matches("^(tok_|pm_)[A-Za-z0-9_-]{6,80}$")) {
+            errors.add("Invalid payment token format. Expected a tokenized reference (e.g. tok_sandbox_...).");
+        }
+
+        if (!"Card".equals(method) && !walletHint.isEmpty() && !walletHint.matches("^[0-9*\\-+\\s]{4,16}$")) {
+            errors.add(method + " account reference format is invalid.");
+        }
+        return errors;
+    }
+
+    private String resolveProvider(String requestedUpper, String method) {
+        if ("STRIPE".equals(requestedUpper) && "Card".equals(method)) {
             return "STRIPE";
         }
-        if ("SSLCOMMERZ".equals(upper) && !sslId.isBlank() && !sslPass.isBlank()) {
-            return "SSLCOMMERZ";
+        if ("AUTO".equals(requestedUpper) && "Card".equals(method) && !isBlank(configuredStripeKey)) {
+            return "STRIPE";
         }
-        if ("AUTO".equals(upper)) {
-            if ("Card".equals(method) && !stripeKey.isBlank()) {
-                return "STRIPE";
-            }
-            if (!sslId.isBlank() && !sslPass.isBlank()) {
-                return "SSLCOMMERZ";
-            }
-        }
-        return "REST_API";
+        return "SANDBOX";
     }
 
-    private String resolveLocalGatewayBaseUrl() {
-        if (configuredGatewayApiUrl != null && !configuredGatewayApiUrl.isBlank()) {
-            return configuredGatewayApiUrl.replaceAll("/+$", "");
-        }
-        return "http://localhost:" + serverPort + "/api/v1/payment-gateway";
-    }
-
-    private List<String> validateCardDetails(PaymentDetailsDto details) {
-        List<String> errors = new ArrayList<>();
-        String holder = trim(details.getCardholderName());
-        String digits = trim(details.getCardNumber()).replaceAll("[\\s-]+", "");
-        String expiry = trim(details.getExpiry());
-        String cvc = trim(details.getCvc());
-
-        if (holder.length() < 2) errors.add("Cardholder name is required.");
-        if (!digits.matches("\\d{13,19}") || !passesLuhn(digits)) {
-            errors.add("Enter a valid 13-19 digit credit or debit card number.");
-        }
-        if (!isValidExpiry(expiry)) errors.add("Card expiry must be in MM/YY format and not expired.");
-        if (!cvc.matches("\\d{3,4}")) errors.add("Card CVC must be 3 or 4 digits.");
-        return errors;
-    }
-
-    private List<String> validateWalletDetails(String method, PaymentDetailsDto details) {
-        List<String> errors = new ArrayList<>();
-        String phone = trim(details.getWalletPhone()).replaceAll("[\\s-]+", "");
-        String pin = trim(details.getWalletPin());
-        if (!phone.matches("^01[3-9]\\d{8}$")) {
-            errors.add(method + " account number must be a valid 11-digit mobile number (e.g., 01712345678).");
-        }
-        if (!pin.matches("\\d{4,6}")) {
-            errors.add(method + " PIN/OTP must be 4 to 6 digits.");
-        }
-        return errors;
+    private String normalizeProviderRequest(String providerOverride) {
+        String requested = firstNonBlank(providerOverride, configuredProvider);
+        return requested.isBlank() ? "AUTO" : requested.trim().toUpperCase(Locale.ROOT);
     }
 
     private String maskSource(String method, PaymentDetailsDto details) {
+        String token = trim(details.getPaymentToken());
+        String suffix = token.length() >= 4 ? token.substring(token.length() - 4) : "tok";
         if ("Card".equals(method)) {
-            String digits = trim(details.getCardNumber()).replaceAll("[\\s-]+", "");
-            if (digits.length() >= 4) {
-                return "Card ending in **** " + digits.substring(digits.length() - 4);
-            }
-            return "Card";
+            return "Tokenized Card (..." + suffix + ")";
         }
-        String phone = trim(details.getWalletPhone()).replaceAll("[\\s-]+", "");
-        if (phone.length() >= 11) {
-            return method + " (" + phone.substring(0, 3) + "****" + phone.substring(7) + ")";
+        String hint = trim(details.getWalletAccountHint());
+        if (hint.length() >= 4) {
+            return method + " Token (****" + hint.substring(hint.length() - 4) + ")";
         }
-        return method;
+        return method + " Token (..." + suffix + ")";
     }
 
     private String normalizeMethod(String raw) {
@@ -562,29 +878,6 @@ public class PaymentGatewayService {
         };
     }
 
-    private boolean isValidExpiry(String expiry) {
-        if (!expiry.matches("^(0[1-9]|1[0-2])/\\d{2}$")) return false;
-        String[] parts = expiry.split("/");
-        int month = Integer.parseInt(parts[0]);
-        int year = 2000 + Integer.parseInt(parts[1]);
-        return !YearMonth.of(year, month).isBefore(YearMonth.now());
-    }
-
-    private boolean passesLuhn(String digits) {
-        int sum = 0;
-        boolean alternate = false;
-        for (int i = digits.length() - 1; i >= 0; i--) {
-            int n = digits.charAt(i) - '0';
-            if (alternate) {
-                n *= 2;
-                if (n > 9) n -= 9;
-            }
-            sum += n;
-            alternate = !alternate;
-        }
-        return sum % 10 == 0;
-    }
-
     private String formEncode(Map<String, String> params) {
         StringBuilder sb = new StringBuilder();
         for (Map.Entry<String, String> entry : params.entrySet()) {
@@ -596,13 +889,13 @@ public class PaymentGatewayService {
         return sb.toString();
     }
 
+    private boolean isBlank(String s) {
+        return s == null || s.trim().isEmpty();
+    }
+
     private String firstNonBlank(String a, String b) {
         if (a != null && !a.isBlank()) return a.trim();
         return b == null ? "" : b.trim();
-    }
-
-    private String blankToNull(String val) {
-        return (val == null || val.isBlank()) ? null : val;
     }
 
     private String trim(String value) {

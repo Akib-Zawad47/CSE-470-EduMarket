@@ -1,13 +1,16 @@
 import React, { useEffect, useState } from 'react';
+import { useAuth } from '../context/AuthContext';
 import { getCourses, previewPrice } from '../services/pricingApi';
 import '../styles/shoilyFeatures.css';
 
 const money = (value) => `৳${Number(value).toFixed(2)}`;
 
 export default function PricePreviewPage() {
+  const { user } = useAuth();
+  const studentId = user?.userId;
+
   const [courses, setCourses] = useState([]);
   const [selectedIds, setSelectedIds] = useState([]);
-  const [studentId, setStudentId] = useState(4);
   const [couponCode, setCouponCode] = useState('');
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
@@ -53,7 +56,7 @@ export default function PricePreviewPage() {
           <div>
             <h1 className="shoily-title">Course Price Preview</h1>
             <p className="shoily-subtitle">
-              See how early-bird, coupon, time-limited and bundle promotions change the price.
+              See how early-bird, coupon, time-limited and bundle promotions change the price for your account ({user?.name}).
             </p>
           </div>
         </div>
@@ -66,20 +69,12 @@ export default function PricePreviewPage() {
             <div className="shoily-form-row">
               <input
                 className="shoily-input"
-                type="number"
-                min="1"
-                value={studentId}
-                onChange={(e) => setStudentId(e.target.value)}
-                placeholder="Student ID"
-              />
-              <input
-                className="shoily-input"
                 type="text"
                 value={couponCode}
                 onChange={(e) => setCouponCode(e.target.value)}
                 placeholder="Coupon code (optional)"
               />
-              <button className="shoily-btn" type="submit" disabled={loading}>
+              <button className="shoily-btn" type="submit" disabled={loading || !studentId}>
                 {loading ? 'Calculating...' : 'Calculate price'}
               </button>
             </div>

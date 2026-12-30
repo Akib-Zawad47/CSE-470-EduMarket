@@ -30,9 +30,12 @@ import InvoicesPage from './pages/InvoicesPage';
 import NotificationCenterPage from './pages/NotificationCenterPage';
 import StudentPortalPage from './pages/StudentPortalPage';
 import LoginPage from './pages/LoginPage';
+import AdminLoginPage from './pages/AdminLoginPage';
+import AdminDashboardPage from './pages/AdminDashboardPage';
 import RegisterPage from './pages/RegisterPage';
 import ProfilePage from './pages/ProfilePage';
 import CoursesPage from './pages/CoursesPage';
+import InstructorCoursesPage from './pages/InstructorCoursesPage';
 import ChatbotPage from './pages/ChatbotPage';
 import BuilderRoleGuard from './components/BuilderRoleGuard';
 import ProtectedWorkspace from './components/ProtectedWorkspace';
@@ -40,8 +43,9 @@ import './App.css';
 import './styles/unifiedTheme.css';
 
 const STUDENT_ROLES = ['STUDENT'];
+const INSTRUCTOR_ROLES = ['INSTRUCTOR'];
 const GROWTH_ROLES = ['ADMIN', 'INSTRUCTOR'];
-const PROMO_ROLES = ['STUDENT', 'ADMIN'];
+const INVOICE_VIEW_ROLES = ['STUDENT', 'ADMIN'];
 const AFFILIATE_ROLES = ['AFFILIATE', 'ADMIN'];
 const ADMIN_ROLES = ['ADMIN'];
 
@@ -251,6 +255,7 @@ const NAV_SECTIONS = [
       { to: '/recommendations', label: 'Recommendations', icon: 'spark', roles: STUDENT_ROLES },
       { to: '/instructors', label: 'Instructors', icon: 'users' },
       { to: '/messages', label: 'Messages', icon: 'msg', requiresAuth: true },
+      { to: '/notifications', label: 'Notifications', icon: 'bell', roles: STUDENT_ROLES },
       { to: '/referrals', label: 'Referrals & Rewards', icon: 'gift', roles: STUDENT_ROLES },
     ],
   },
@@ -258,28 +263,31 @@ const NAV_SECTIONS = [
     label: 'Commerce & Pricing',
     items: [
       { to: '/checkout', label: 'Checkout', icon: 'cart', roles: STUDENT_ROLES },
-      { to: '/invoices', label: 'Invoices', icon: 'receipt', roles: STUDENT_ROLES },
-      { to: '/pricing', label: 'Promotions', icon: 'tag', roles: PROMO_ROLES },
+      { to: '/invoices', label: 'Invoices', icon: 'receipt', roles: INVOICE_VIEW_ROLES },
+      { to: '/pricing', label: 'Promotions', icon: 'tag', roles: STUDENT_ROLES },
       { to: '/benchmarks', label: 'Benchmarking', icon: 'scale', roles: GROWTH_ROLES },
     ],
   },
   {
     label: 'Growth & Marketing',
     items: [
+      { to: '/instructor/courses', label: 'Course Studio', icon: 'book', roles: INSTRUCTOR_ROLES },
       { to: '/analytics', label: 'Growth Analytics', icon: 'chart', roles: GROWTH_ROLES },
       { to: '/builder', label: 'Landing Builder', icon: 'layout', roles: GROWTH_ROLES },
       { to: '/leads/scoring', label: 'Lead Scoring', icon: 'target', roles: GROWTH_ROLES },
       { to: '/leads/kanban', label: 'Lead Kanban', icon: 'kanban', roles: GROWTH_ROLES },
       { to: '/affiliates', label: 'Affiliates', icon: 'link', roles: AFFILIATE_ROLES },
-      { to: '/notifications', label: 'Notifications', icon: 'bell', roles: ADMIN_ROLES },
+      { to: '/notifications', label: 'Broadcasts', icon: 'bell', roles: ADMIN_ROLES },
     ],
   },
   {
     label: 'Account',
     items: [
+      { to: '/admin', label: 'Admin Portal', icon: 'shield', roles: ADMIN_ROLES },
       { to: '/workspace', label: 'RBAC Workspace', icon: 'shield', roles: ADMIN_ROLES },
       { to: '/profile', label: 'My Profile', icon: 'user', requiresAuth: true },
       { to: '/login', label: 'Sign In', icon: 'login', guestOnly: true },
+      { to: '/admin/login', label: 'Admin Login', icon: 'shield', guestOnly: true },
       { to: '/register', label: 'Register', icon: 'userPlus', guestOnly: true },
     ],
   },
@@ -346,14 +354,14 @@ const HOME_GROUPS = [
         badge: 'Feature 12',
         title: 'Invoices & Receipts',
         description: 'View payment history and download individual or batch PDF invoices.',
-        roles: STUDENT_ROLES,
+        roles: INVOICE_VIEW_ROLES,
       },
       {
         to: '/pricing',
         badge: 'Feature 10',
         title: 'Discount & Promotion Engine',
         description: 'Preview early-bird, coupon, time-limited, and bundle discounts.',
-        roles: PROMO_ROLES,
+        roles: STUDENT_ROLES,
       },
       {
         to: '/benchmarks',
@@ -367,6 +375,13 @@ const HOME_GROUPS = [
   {
     title: 'Growth & Marketing',
     cards: [
+      {
+        to: '/instructor/courses',
+        badge: 'Instructor',
+        title: 'Instructor Course Studio',
+        description: 'Create courses, submit for admin approval, propose staged revisions, and archive courses safely.',
+        roles: INSTRUCTOR_ROLES,
+      },
       {
         to: '/analytics',
         badge: 'Features 2, 3, 17–19',
@@ -418,14 +433,14 @@ const HOME_GROUPS = [
         to: '/login',
         badge: 'Auth',
         title: 'Sign In',
-        description: 'Sign in with your EduMarket account or use one-click seeded demo credentials.',
+        description: 'Sign in with your EduMarket credentials to access your role-scoped workspace.',
         guestOnly: true,
       },
       {
         to: '/register',
         badge: 'Auth',
         title: 'Register Account',
-        description: 'Create a Student, Instructor, Affiliate, or Admin account with role-scoped access.',
+        description: 'Create a Student, Instructor, or Affiliate account with role-scoped access.',
         guestOnly: true,
       },
       {
@@ -434,6 +449,13 @@ const HOME_GROUPS = [
         title: 'My Profile',
         description: 'Review your account info, assigned RBAC role, permissions, and quick shortcuts.',
         requiresAuth: true,
+      },
+      {
+        to: '/admin',
+        badge: 'Admin',
+        title: 'Admin Portal & Approvals',
+        description: 'Approve pending users and courses, manage accounts, monitor payments/enrollments, and audit platform activity.',
+        roles: ADMIN_ROLES,
       },
       {
         to: '/workspace',
@@ -455,9 +477,12 @@ const HOME_GROUPS = [
 function getPageMeta(pathname) {
   if (pathname === '/') return { section: 'Overview', title: 'Home Dashboard' };
   if (pathname === '/login') return { section: 'Account', title: 'Sign In' };
+  if (pathname === '/admin/login') return { section: 'Account', title: 'Admin Login' };
+  if (pathname === '/admin') return { section: 'Account', title: 'Admin Portal' };
   if (pathname === '/register') return { section: 'Account', title: 'Register Account' };
   if (pathname === '/profile') return { section: 'Account', title: 'My Profile' };
   if (pathname === '/courses') return { section: 'Overview', title: 'Courses Catalog' };
+  if (pathname === '/instructor/courses') return { section: 'Growth & Marketing', title: 'Course Studio' };
   if (pathname === '/chatbot') return { section: 'Overview', title: 'EduBot AI Chatbot' };
   if (pathname.startsWith('/instructors/')) return { section: 'Learning & Students', title: 'Instructor Portfolio' };
   if (pathname === '/instructors') return { section: 'Learning & Students', title: 'Instructors' };
@@ -486,11 +511,13 @@ function HomePage() {
 
   const cta = !isAuthenticated
     ? { to: '/login', label: 'Sign In' }
-    : GROWTH_ROLES.includes(user?.role)
-      ? { to: '/analytics', label: 'Open Analytics' }
-      : user?.role === 'AFFILIATE'
-        ? { to: '/affiliates', label: 'Open Affiliates' }
-        : { to: '/student-portal', label: 'Open Student Portal' };
+    : user?.role === 'ADMIN'
+      ? { to: '/admin', label: 'Open Admin Portal' }
+      : user?.role === 'INSTRUCTOR'
+        ? { to: '/analytics', label: 'Open Analytics' }
+        : user?.role === 'AFFILIATE'
+          ? { to: '/affiliates', label: 'Open Affiliates' }
+          : { to: '/student-portal', label: 'Open Student Portal' };
 
   return (
     <div className="em-home">
@@ -706,8 +733,25 @@ function AppRoutes() {
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/admin/login" element={<AdminLoginPage />} />
+            <Route
+              path="/admin"
+              element={
+                <ProtectedWorkspace allowedRoles={ADMIN_ROLES}>
+                  <AdminDashboardPage />
+                </ProtectedWorkspace>
+              }
+            />
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/courses" element={<CoursesPage />} />
+            <Route
+              path="/instructor/courses"
+              element={
+                <ProtectedWorkspace allowedRoles={INSTRUCTOR_ROLES}>
+                  <InstructorCoursesPage />
+                </ProtectedWorkspace>
+              }
+            />
             <Route path="/chatbot" element={<ChatbotPage />} />
             <Route path="/instructors" element={<InstructorListPage />} />
             <Route path="/instructors/:id" element={<InstructorPortfolioPage />} />
@@ -764,7 +808,7 @@ function AppRoutes() {
             <Route
               path="/invoices"
               element={
-                <ProtectedWorkspace allowedRoles={STUDENT_ROLES}>
+                <ProtectedWorkspace allowedRoles={INVOICE_VIEW_ROLES}>
                   <InvoicesPage />
                 </ProtectedWorkspace>
               }
@@ -773,7 +817,7 @@ function AppRoutes() {
             <Route
               path="/pricing"
               element={
-                <ProtectedWorkspace allowedRoles={PROMO_ROLES}>
+                <ProtectedWorkspace allowedRoles={STUDENT_ROLES}>
                   <PricePreviewPage />
                 </ProtectedWorkspace>
               }
@@ -854,7 +898,7 @@ function AppRoutes() {
             <Route
               path="/notifications"
               element={
-                <ProtectedWorkspace allowedRoles={ADMIN_ROLES}>
+                <ProtectedWorkspace allowedRoles={[]}>
                   <NotificationCenterPage />
                 </ProtectedWorkspace>
               }

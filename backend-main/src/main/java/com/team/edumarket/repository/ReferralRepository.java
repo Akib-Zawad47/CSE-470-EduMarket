@@ -1,7 +1,9 @@
 package com.team.edumarket.repository;
 
 import com.team.edumarket.model.Referral;
+import java.math.BigDecimal;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -21,6 +23,11 @@ public interface ReferralRepository extends JpaRepository<Referral, Long> {
     List<Referral> findByReferrerIdOrderByReferralDateDesc(Long referrerId);
 
     Optional<Referral> findFirstByReferrerIdAndReferredIdIsNullAndStatus(Long referrerId, String status);
+
+    @Modifying(clearAutomatically = true)
+    @Query("UPDATE Referral r SET r.status = 'SUCCESSFUL', r.rewardAmount = :rewardAmount "
+            + "WHERE r.referralId = :referralId AND r.status = 'PENDING'")
+    int markCompletedIfPending(@Param("referralId") Long referralId, @Param("rewardAmount") BigDecimal rewardAmount);
 
     @Query(value = "SELECT COUNT(*) FROM payments pay "
             + "JOIN enrollments e ON e.enrollment_id = pay.enrollment_id "

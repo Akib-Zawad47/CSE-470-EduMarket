@@ -9,6 +9,7 @@ import com.team.edumarket.repository.MessageThreadRepository;
 import com.team.edumarket.repository.UserAccountRepository;
 import java.time.LocalDateTime;
 import java.util.*;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,15 +21,27 @@ public class DirectMessagingService {
     private final UserAccountRepository userAccountRepository;
     private final MessageThreadRepository messageThreadRepository;
     private final DirectMessageRepository directMessageRepository;
+    private final LeadScoringService leadScoringService;
+
+    @Autowired
+    public DirectMessagingService(
+            UserAccountRepository userAccountRepository,
+            MessageThreadRepository messageThreadRepository,
+            DirectMessageRepository directMessageRepository,
+            @Autowired(required = false) LeadScoringService leadScoringService
+    ) {
+        this.userAccountRepository = userAccountRepository;
+        this.messageThreadRepository = messageThreadRepository;
+        this.directMessageRepository = directMessageRepository;
+        this.leadScoringService = leadScoringService;
+    }
 
     public DirectMessagingService(
             UserAccountRepository userAccountRepository,
             MessageThreadRepository messageThreadRepository,
             DirectMessageRepository directMessageRepository
     ) {
-        this.userAccountRepository = userAccountRepository;
-        this.messageThreadRepository = messageThreadRepository;
-        this.directMessageRepository = directMessageRepository;
+        this(userAccountRepository, messageThreadRepository, directMessageRepository, null);
     }
 
     @Transactional(readOnly = true)
@@ -96,14 +109,24 @@ public class DirectMessagingService {
         UserAccount recipient = getUserOrThrow(request.recipientUserId());
         validateStudentInstructorPair(starter, recipient);
 
+        boolean[] createdNew = {false};
         MessageThread thread = messageThreadRepository
                 .findBetweenUsers(starter.getUserId(), recipient.getUserId())
                 .orElseGet(() -> {
+                    createdNew[0] = true;
                     MessageThread newThread = new MessageThread();
                     newThread.setStartedBy(starter);
                     newThread.setRecipient(recipient);
                     return messageThreadRepository.save(newThread);
                 });
+
+        if (createdNew[0] && leadScoringService != null && "STUDENT".equalsIgnoreCase(starter.getRole())) {
+            try {
+                leadScoringService.recordStudentInquiry(starter.getUserId(), recipient.getUserId());
+            } catch (Exception ignored) {
+                // Automatic lead inquiry tracking must never block messaging
+            }
+        }
 
         if (request.initialMessage() != null && !request.initialMessage().isBlank()) {
             sendMessage(thread.getThreadId(), new SendMessageRequest(starter.getUserId(), request.initialMessage()));

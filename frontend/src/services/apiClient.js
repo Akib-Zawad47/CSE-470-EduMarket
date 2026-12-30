@@ -19,7 +19,11 @@ export async function request(path, options = {}) {
     data = await res.json().catch(() => null);
   }
   if (!res.ok) {
-    throw new Error((data && (data.error || data.message)) || `Request failed (${res.status})`);
+    const message = (data && (data.error || data.message)) || `Request failed (${res.status})`;
+    const error = new Error(message);
+    error.status = res.status;
+    error.response = { status: res.status, data };
+    throw error;
   }
   return data;
 }
@@ -28,7 +32,11 @@ export async function downloadFile(path, filename) {
   const headers = buildHeaders();
   const res = await fetch(`${API_BASE_URL}${path}`, { headers });
   if (!res.ok) {
-    throw new Error(`Download failed (${res.status})`);
+    const data = await res.json().catch(() => null);
+    const message = (data && (data.error || data.message)) || `Download failed (${res.status})`;
+    const error = new Error(message);
+    error.status = res.status;
+    throw error;
   }
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);

@@ -1,0 +1,12 @@
+target/
+!target/.mvn/
+*.log
+*.dump
+.git/
+.gitignore
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+

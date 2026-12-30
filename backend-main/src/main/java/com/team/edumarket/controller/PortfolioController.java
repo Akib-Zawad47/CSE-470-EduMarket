@@ -3,8 +3,11 @@ package com.team.edumarket.controller;
 import com.team.edumarket.dto.InstructorPortfolio;
 import com.team.edumarket.dto.InstructorProfile;
 import com.team.edumarket.dto.UpdateProfileRequest;
+import com.team.edumarket.security.SecurityUtils;
+import com.team.edumarket.security.TokenService.TokenClaims;
 import com.team.edumarket.service.PortfolioService;
-import org.springframework.web.bind.annotation.CrossOrigin;
+import java.util.List;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -13,15 +16,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
-
 /**
- * Public, read-only endpoints for Feature 5. No login is needed, so the
- * security config (Feature 1) must permit /api/public/**.
+ * Public read endpoints for Feature 5 instructor portfolios, and ownership-verified profile updates.
  */
 @RestController
 @RequestMapping("/api/public/instructors")
-@CrossOrigin(originPatterns = "*")
 public class PortfolioController {
 
     private final PortfolioService service;
@@ -42,11 +41,15 @@ public class PortfolioController {
         return service.getPortfolio(id);
     }
 
-    /** PUT /api/public/instructors/2 - Update instructor profile bio and details */
+    /** PUT /api/public/instructors/2 - Update own instructor profile (or Admin) */
     @PutMapping("/{id}")
     public InstructorProfile update(
             @PathVariable("id") long id,
-            @RequestBody UpdateProfileRequest request) {
+            @RequestBody UpdateProfileRequest request,
+            Authentication authentication
+    ) {
+        TokenClaims claims = SecurityUtils.requireClaims(authentication);
+        SecurityUtils.requireSelfOrAdmin(claims, id);
         return service.updateProfile(id, request);
     }
 }

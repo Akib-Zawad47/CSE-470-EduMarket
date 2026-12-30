@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useAuth } from '../context/AuthContext';
 import {
   getAffiliateDashboard,
   getAffiliates,
@@ -15,6 +16,8 @@ function statusBadge(status) {
 }
 
 export default function AffiliateTrackingPage() {
+  const { user } = useAuth();
+  const isAdmin = String(user?.role || '').toUpperCase() === 'ADMIN';
   const [affiliates, setAffiliates] = useState([]);
   const [courses, setCourses] = useState([]);
   const [selectedId, setSelectedId] = useState(null);
@@ -115,7 +118,9 @@ export default function AffiliateTrackingPage() {
         {notice && <div className="shoily-alert-success">{notice}</div>}
 
         <div className="shoily-card">
-          <h2 className="shoily-card-title">All Affiliates & Multi-Tier Earnings</h2>
+          <h2 className="shoily-card-title">
+            {isAdmin ? 'All Affiliates & Multi-Tier Earnings' : 'My Affiliate Earnings & Tier Summary'}
+          </h2>
           <div className="shoily-table-wrap">
             <table className="shoily-table">
               <thead>
@@ -129,7 +134,7 @@ export default function AffiliateTrackingPage() {
                   <th>Tier 1 Comm.</th>
                   <th>Tier 2 Comm.</th>
                   <th>Total Earned</th>
-                  <th>Actions</th>
+                  {isAdmin && <th>Actions</th>}
                 </tr>
               </thead>
               <tbody>
@@ -137,7 +142,7 @@ export default function AffiliateTrackingPage() {
                   <tr
                     key={aff.userId}
                     style={{
-                      background: aff.userId === selectedId ? '#eff6ff' : 'transparent',
+                      background: aff.userId === selectedId ? '#ecfdf3' : 'transparent',
                       cursor: 'pointer',
                     }}
                     onClick={() => {
@@ -163,24 +168,26 @@ export default function AffiliateTrackingPage() {
                     <td>৳{aff.tier1Commission}</td>
                     <td>৳{aff.tier2Commission}</td>
                     <td><strong>৳{aff.totalCommission}</strong></td>
-                    <td onClick={(e) => e.stopPropagation()}>
-                      {aff.status !== 'APPROVED' ? (
-                        <button
-                          className="shoily-btn"
-                          style={{ padding: '5px 10px', fontSize: 12 }}
-                          onClick={() => handleStatusChange(aff.userId, 'APPROVED')}
-                        >
-                          Approve
-                        </button>
-                      ) : (
-                        <button
-                          className="shoily-btn shoily-btn-danger"
-                          onClick={() => handleStatusChange(aff.userId, 'SUSPENDED')}
-                        >
-                          Suspend
-                        </button>
-                      )}
-                    </td>
+                    {isAdmin && (
+                      <td onClick={(e) => e.stopPropagation()}>
+                        {aff.status !== 'APPROVED' ? (
+                          <button
+                            className="shoily-btn"
+                            style={{ padding: '5px 10px', fontSize: 12 }}
+                            onClick={() => handleStatusChange(aff.userId, 'APPROVED')}
+                          >
+                            Approve
+                          </button>
+                        ) : (
+                          <button
+                            className="shoily-btn shoily-btn-danger"
+                            onClick={() => handleStatusChange(aff.userId, 'SUSPENDED')}
+                          >
+                            Suspend
+                          </button>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -188,49 +195,51 @@ export default function AffiliateTrackingPage() {
           </div>
         </div>
 
-        <div className="shoily-card">
-          <h2 className="shoily-card-title">Simulate Affiliate Tracking Link Click</h2>
-          <form onSubmit={handleTrackClick} className="shoily-form-row">
-            <select
-              className="shoily-select"
-              value={referralCode}
-              onChange={(e) => setReferralCode(e.target.value)}
-            >
-              {affiliates.map((a) => (
-                <option key={a.userId} value={a.referralCode}>
-                  {a.name} ({a.referralCode})
-                </option>
-              ))}
-            </select>
+        {isAdmin && (
+          <div className="shoily-card">
+            <h2 className="shoily-card-title">Simulate Affiliate Tracking Link Click (Admin Test)</h2>
+            <form onSubmit={handleTrackClick} className="shoily-form-row">
+              <select
+                className="shoily-select"
+                value={referralCode}
+                onChange={(e) => setReferralCode(e.target.value)}
+              >
+                {affiliates.map((a) => (
+                  <option key={a.userId} value={a.referralCode}>
+                    {a.name} ({a.referralCode})
+                  </option>
+                ))}
+              </select>
 
-            <select
-              className="shoily-select"
-              value={courseId}
-              onChange={(e) => setCourseId(e.target.value)}
-            >
-              {courses.map((c) => (
-                <option key={c.courseId} value={c.courseId}>
-                  {c.title} (৳{c.price})
-                </option>
-              ))}
-            </select>
+              <select
+                className="shoily-select"
+                value={courseId}
+                onChange={(e) => setCourseId(e.target.value)}
+              >
+                {courses.map((c) => (
+                  <option key={c.courseId} value={c.courseId}>
+                    {c.title} (৳{c.price})
+                  </option>
+                ))}
+              </select>
 
-            <select
-              className="shoily-select"
-              value={source}
-              onChange={(e) => setSource(e.target.value)}
-            >
-              <option value="facebook">Facebook</option>
-              <option value="youtube">YouTube</option>
-              <option value="instagram">Instagram</option>
-              <option value="linkedin">LinkedIn</option>
-            </select>
+              <select
+                className="shoily-select"
+                value={source}
+                onChange={(e) => setSource(e.target.value)}
+              >
+                <option value="facebook">Facebook</option>
+                <option value="youtube">YouTube</option>
+                <option value="instagram">Instagram</option>
+                <option value="linkedin">LinkedIn</option>
+              </select>
 
-            <button type="submit" className="shoily-btn">
-              Record Tracking Click
-            </button>
-          </form>
-        </div>
+              <button type="submit" className="shoily-btn">
+                Record Tracking Click
+              </button>
+            </form>
+          </div>
+        )}
 
         {dashboard && (
           <>

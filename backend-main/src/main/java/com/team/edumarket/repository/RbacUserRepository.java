@@ -1,6 +1,7 @@
 package com.team.edumarket.repository;
 
 import com.team.edumarket.model.RbacUser;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -12,6 +13,14 @@ public interface RbacUserRepository extends JpaRepository<RbacUser, Long> {
     Optional<RbacUser> findByEmailIgnoreCase(String email);
 
     boolean existsByEmailIgnoreCase(String email);
+
+    boolean existsByRoleIgnoreCase(String role);
+
+    List<RbacUser> findAllByOrderByCreatedAtDesc();
+
+    @Modifying
+    @Query("UPDATE RbacUser u SET u.tokenVersion = u.tokenVersion + 1 WHERE u.userId = :userId")
+    int incrementTokenVersion(@Param("userId") Long userId);
 
     @Modifying
     @Query(value = """

@@ -1,4 +1,4 @@
-﻿// Plain helper functions for the page builder. No React in here, so they are easy to test.
+// Plain helper functions for the page builder. No React in here, so they are easy to test.
 
 /** The pre-defined blocks. "fields" tells the editor panel which inputs to show. */
 export const BLOCK_TYPES = {
@@ -141,10 +141,11 @@ export function slugify(text) {
     .slice(0, 100);
 }
 
-/** Only allow http(s) links, relative links and #anchors. Blocks javascript: links. */
+/** Only allow http(s) links, single-slash relative links, and #anchors. Blocks javascript: and protocol-relative // links. */
 export function safeUrl(url) {
   const value = String(url || "").trim();
   if (!value) return "";
+  if (value.startsWith("//") || value.startsWith("\\")) return "";
   if (value.startsWith("#") || value.startsWith("/")) return value;
   try {
     const parsed = new URL(value);

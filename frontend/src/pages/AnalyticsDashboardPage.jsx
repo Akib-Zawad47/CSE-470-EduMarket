@@ -7,11 +7,11 @@ import SocialAutoPosterSection from '../components/SocialAutoPosterSection';
 import { request } from '../services/apiClient';
 
 const STAGE_COLORS = {
-  PAGE_VIEW: '#3b82f6',
-  ADD_TO_CART: '#6366f1',
-  CHECKOUT_START: '#f59e0b',
-  PURCHASE: '#10b981',
-  ABANDON: '#ef4444',
+  PAGE_VIEW: '#65a30d',
+  ADD_TO_CART: '#eab308',
+  CHECKOUT_START: '#ca8a04',
+  PURCHASE: '#15803d',
+  ABANDON: '#dc2626',
 };
 
 export default function AnalyticsDashboardPage() {
@@ -82,7 +82,6 @@ export default function AnalyticsDashboardPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          userId: 3,
           courseId: Number(selectedCourseId),
           eventType,
         }),
@@ -137,11 +136,11 @@ export default function AnalyticsDashboardPage() {
                   <tr key={course.courseId} style={{ borderBottom: '1px solid #f3f4f6' }}>
                     <td style={{ padding: '10px', fontWeight: 'bold' }}>#{idx + 1}</td>
                     <td style={{ padding: '10px' }}>{course.title}</td>
-                    <td style={{ padding: '10px' }}>${Number(course.price).toFixed(2)}</td>
+                    <td style={{ padding: '10px' }}>৳{Number(course.price).toFixed(2)}</td>
                     <td style={{ padding: '10px' }}>{course.searches7d}</td>
                     <td style={{ padding: '10px' }}>{course.purchases7d}</td>
                     <td style={{ padding: '10px' }}>
-                      <span style={{ background: '#eef2ff', color: '#4f46e5', border: '1px solid #c7d2fe', padding: '4px 10px', borderRadius: '999px', fontWeight: 600 }}>
+                      <span style={{ background: '#fef9c3', color: '#713f12', border: '1px solid #fde047', padding: '4px 10px', borderRadius: '999px', fontWeight: 600 }}>
                         {course.trendScore} pts
                       </span>
                     </td>
@@ -223,7 +222,7 @@ export default function AnalyticsDashboardPage() {
                 <Tooltip />
                 <Bar dataKey="count" radius={[6, 6, 0, 0]}>
                   {chartSeries.map((entry) => (
-                    <Cell key={entry.rawStage} fill={STAGE_COLORS[entry.rawStage] || '#4f46e5'} />
+                    <Cell key={entry.rawStage} fill={STAGE_COLORS[entry.rawStage] || '#15803d'} />
                   ))}
                 </Bar>
               </BarChart>

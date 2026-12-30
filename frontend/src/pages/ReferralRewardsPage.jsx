@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useAuth } from '../context/AuthContext';
 import {
   applyCode,
   completeReferral,
@@ -16,8 +17,9 @@ const STATUS_BADGE = {
 };
 
 export default function ReferralRewardsPage() {
-  const [studentId, setStudentId] = useState(4);
-  const [inputStudentId, setInputStudentId] = useState(4);
+  const { user } = useAuth();
+  const studentId = user?.userId;
+
   const [balance, setBalance] = useState(null);
   const [referrals, setReferrals] = useState([]);
   const [codeToApply, setCodeToApply] = useState('');
@@ -26,6 +28,7 @@ export default function ReferralRewardsPage() {
   const [notice, setNotice] = useState('');
 
   const loadData = useCallback(async () => {
+    if (!studentId) return;
     try {
       const [balanceData, referralData] = await Promise.all([
         getBalance(studentId),
@@ -44,7 +47,6 @@ export default function ReferralRewardsPage() {
     loadData();
   }, [loadData]);
 
-  // Runs one action, shows a message, reloads the data. Returns true if it worked.
   const run = async (action, buildNotice) => {
     try {
       setError('');
@@ -57,13 +59,6 @@ export default function ReferralRewardsPage() {
       setError(err.message);
       return false;
     }
-  };
-
-  const handleLoadStudent = (event) => {
-    event.preventDefault();
-    setError('');
-    setNotice('');
-    setStudentId(Number(inputStudentId));
   };
 
   const handleGenerate = () =>
@@ -120,31 +115,16 @@ export default function ReferralRewardsPage() {
         {error && <div className="shoily-alert-error">{error}</div>}
         {notice && <div className="shoily-alert-success">{notice}</div>}
 
-        <div className="shoily-card">
-          <h2 className="shoily-card-title">Student</h2>
-          <form onSubmit={handleLoadStudent} className="shoily-form-row">
-            <input
-              className="shoily-input"
-              type="number"
-              min="1"
-              value={inputStudentId}
-              onChange={(e) => setInputStudentId(e.target.value)}
-              placeholder="Student ID"
-            />
-            <button className="shoily-btn" type="submit">Load student</button>
-          </form>
-        </div>
-
         <div className="shoily-kpi-grid">
           <div className="shoily-kpi-card">
             <div className="shoily-kpi-label">Reward Points</div>
             <div className="shoily-kpi-value">{balance ?? '-'}</div>
-            <div className="shoily-kpi-sub">Student #{studentId}</div>
+            <div className="shoily-kpi-sub">{user?.name || `Student #${studentId}`}</div>
           </div>
           <div className="shoily-kpi-card">
             <div className="shoily-kpi-label">Invite Codes</div>
             <div className="shoily-kpi-value">{referrals.length}</div>
-            <div className="shoily-kpi-sub">Created by this student</div>
+            <div className="shoily-kpi-sub">Created by your account</div>
           </div>
         </div>
 
@@ -185,7 +165,7 @@ export default function ReferralRewardsPage() {
         </div>
 
         <div className="shoily-card">
-          <h2 className="shoily-card-title">Use a friend's code</h2>
+          <h2 className="shoily-card-title">Use a friend&apos;s code</h2>
           <form onSubmit={handleApply} className="shoily-form-row">
             <input
               className="shoily-input"
@@ -214,9 +194,9 @@ export default function ReferralRewardsPage() {
         </div>
 
         <div className="shoily-card">
-          <h2 className="shoily-card-title">Demo: complete this student's referral</h2>
+          <h2 className="shoily-card-title">Complete pending referral</h2>
           <p className="shoily-subtitle">
-            For a student who used a code and has a paid purchase. Checkout will do this automatically later.
+            Complete your pending referral after making a paid course purchase.
           </p>
           <button className="shoily-btn shoily-btn-secondary" onClick={handleComplete}>
             Complete referral

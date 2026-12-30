@@ -26,19 +26,26 @@ public class AutoBroadcastScanner {
 
     private static final Logger log = LoggerFactory.getLogger(AutoBroadcastScanner.class);
 
-    private static final String NEW_COURSES_SQL = """
+    static final String NEW_COURSES_SQL = """
             SELECT c.course_id, c.title, c.description
             FROM courses c
-            WHERE c.created_at > now() - interval '24 hours'
+            WHERE c.approval_status = 'APPROVED'
+              AND c.is_active = TRUE
+              AND c.deleted_at IS NULL
+              AND COALESCE(c.published_at, c.approved_at) IS NOT NULL
+              AND COALESCE(c.published_at, c.approved_at) > now() - interval '24 hours'
               AND NOT EXISTS (SELECT 1 FROM notification_broadcasts nb
                               WHERE nb.source_type = 'COURSE' AND nb.source_id = c.course_id)
             ORDER BY c.course_id
             """;
 
-    private static final String NEW_PROMOTIONS_SQL = """
+    static final String NEW_PROMOTIONS_SQL = """
             SELECT p.promotion_id, p.course_id, p.coupon_code, p.expiry_date, c.title
             FROM promotions p JOIN courses c ON c.course_id = p.course_id
             WHERE p.status = 'ACTIVE'
+              AND c.approval_status = 'APPROVED'
+              AND c.is_active = TRUE
+              AND c.deleted_at IS NULL
               AND p.start_date <= CURRENT_DATE
               AND p.expiry_date >= CURRENT_DATE
               AND p.start_date >= CURRENT_DATE - 1

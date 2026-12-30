@@ -43,6 +43,29 @@ public interface LeadRepository extends JpaRepository<Lead, Long> {
             """, nativeQuery = true)
     List<Object[]> findEngagementSignalsByEmail(@Param("email") String email);
 
+    Optional<Lead> findFirstByEmailIgnoreCase(String email);
+
+    @Query(value = """
+            SELECT u.name, u.email, u.phone
+            FROM users u
+            WHERE u.user_id = :userId
+              AND UPPER(u.role) = 'STUDENT'
+            LIMIT 1
+            """, nativeQuery = true)
+    List<Object[]> findStudentBasicById(@Param("userId") Long userId);
+
+    @Query(value = """
+            SELECT course_id
+            FROM courses
+            WHERE instructor_id = :instructorId
+              AND approval_status = 'APPROVED'
+              AND is_active = TRUE
+              AND deleted_at IS NULL
+            ORDER BY course_id ASC
+            LIMIT 1
+            """, nativeQuery = true)
+    Optional<Long> findApprovedCourseIdByInstructorId(@Param("instructorId") Long instructorId);
+
     @Query(value = """
             SELECT course_id
             FROM courses

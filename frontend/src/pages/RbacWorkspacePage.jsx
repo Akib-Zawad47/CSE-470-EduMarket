@@ -4,7 +4,8 @@ import { useAuth } from "../context/AuthContext";
 import { fetchRoleWorkspace } from "../services/authService";
 import "../styles/rbac.css";
 
-const ROLES = ["STUDENT", "INSTRUCTOR", "ADMIN", "AFFILIATE"];
+const REGISTER_ROLES = ["STUDENT", "INSTRUCTOR", "AFFILIATE"];
+const WORKSPACE_ROLES = ["STUDENT", "INSTRUCTOR", "ADMIN", "AFFILIATE"];
 
 function roleToSegment(role) {
   return (role || "STUDENT").toLowerCase();
@@ -140,7 +141,7 @@ export default function RbacWorkspacePage() {
                 <label>
                   Role
                   <select value={role} onChange={(e) => setRole(e.target.value)}>
-                    {ROLES.map((r) => (
+                    {REGISTER_ROLES.map((r) => (
                       <option key={r} value={r}>
                         {r}
                       </option>
@@ -210,7 +211,7 @@ export default function RbacWorkspacePage() {
             <p className="rbac-hint">
               Test cross-role isolation by trying another role workspace:
             </p>
-            {ROLES.map((r) => (
+            {WORKSPACE_ROLES.map((r) => (
               <button
                 key={r}
                 type="button"

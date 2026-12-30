@@ -1,30 +1,41 @@
 package com.team.edumarket.controller;
 
+import com.team.edumarket.security.SecurityUtils;
+import com.team.edumarket.security.TokenService.TokenClaims;
+import com.team.edumarket.service.LeadScoringService;
+import java.util.List;
+import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.util.List;
-import java.util.Map;
-
+/**
+ * Student catalog listing and wishlist management.
+ * Legacy /api/student-portal/login and /api/student-portal/register endpoints were removed in Phase 1
+ * to eliminate unauthenticated account takeover and plaintext password fallback.
+ */
 @RestController
 @RequestMapping("/api")
-@CrossOrigin(origins = {"http://localhost:5173", "http://localhost:3000"})
 public class StudentWishlistController {
 
     private final JdbcTemplate jdbc;
-    private final PasswordEncoder passwordEncoder;
+    private final LeadScoringService leadScoringService;
 
-    public StudentWishlistController(JdbcTemplate jdbc, PasswordEncoder passwordEncoder) {
+    @Autowired
+    public StudentWishlistController(
+            JdbcTemplate jdbc,
+            @Autowired(required = false) LeadScoringService leadScoringService
+    ) {
         this.jdbc = jdbc;
-        this.passwordEncoder = passwordEncoder;
+        this.leadScoringService = leadScoringService;
     }
 
-    public record AuthRequest(String email, String password, String name, String major, String level) {}
-
-    public record StudentDto(long studentId, String name, String email, String major, String level, int rewardPoints, String role) {}
+    public StudentWishlistController(JdbcTemplate jdbc) {
+        this(jdbc, null);
+    }
 
     public record CourseItemDto(
             long courseId,
@@ -36,78 +47,6 @@ public class StudentWishlistController {
             double avgRating
     ) {}
 
-    @PostMapping("/student-portal/login")
-    public StudentDto login(@RequestBody AuthRequest req) {
-        String email = req.email() == null ? "" : req.email().trim();
-        String pass = req.password() == null ? "" : req.password().trim();
-        String sql = """
-                SELECT u.user_id, u.name, u.email, u.role, u.password_hash, COALESCE(s.major, 'CSE') AS major,
-                       COALESCE(s.level, 'Undergraduate') AS level, COALESCE(s.reward_points, 0) AS reward_points
-                FROM users u
-                LEFT JOIN students s ON s.user_id = u.user_id
-                WHERE LOWER(u.email) = LOWER(?)
-                """;
-        record AuthRow(StudentDto dto, String passwordHash) {}
-        List<AuthRow> rows = jdbc.query(sql, (rs, n) -> new AuthRow(
-                new StudentDto(
-                        rs.getLong("user_id"),
-                        rs.getString("name"),
-                        rs.getString("email"),
-                        rs.getString("major"),
-                        rs.getString("level"),
-                        rs.getInt("reward_points"),
-                        rs.getString("role")
-                ),
-                rs.getString("password_hash")
-        ), email);
-
-        if (rows.isEmpty() || !matchesPassword(pass, rows.get(0).passwordHash())) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid Email ID or Password");
-        }
-        return rows.get(0).dto();
-    }
-
-    private boolean matchesPassword(String rawPassword, String storedHash) {
-        if (rawPassword == null || storedHash == null || storedHash.isBlank()) {
-            return false;
-        }
-        if (storedHash.startsWith("$2a$") || storedHash.startsWith("$2b$") || storedHash.startsWith("$2y$")) {
-            return passwordEncoder.matches(rawPassword, storedHash);
-        }
-        return rawPassword.equals(storedHash);
-    }
-
-    @PostMapping("/student-portal/register")
-    @ResponseStatus(HttpStatus.CREATED)
-    public StudentDto register(@RequestBody AuthRequest req) {
-        String email = req.email() == null ? "" : req.email().trim();
-        String pass = req.password() == null ? "" : req.password().trim();
-        String name = (req.name() == null || req.name().isBlank()) ? "Student " + email : req.name().trim();
-        String major = (req.major() == null || req.major().isBlank()) ? "CSE" : req.major().trim();
-        String level = (req.level() == null || req.level().isBlank()) ? "Undergraduate" : req.level().trim();
-
-        if (email.isEmpty() || pass.isEmpty()) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Email ID and password are required");
-        }
-
-        String encodedPass = passwordEncoder.encode(pass);
-
-        Long userId = jdbc.queryForObject("""
-                INSERT INTO users (name, email, password_hash, role)
-                VALUES (?, ?, ?, 'STUDENT')
-                ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash, name = EXCLUDED.name
-                RETURNING user_id
-                """, Long.class, name, email, encodedPass);
-
-        jdbc.update("""
-                INSERT INTO students (user_id, major, level, reward_points)
-                VALUES (?, ?, ?, 50)
-                ON CONFLICT (user_id) DO NOTHING
-                """, userId, major, level);
-
-        return new StudentDto(userId, name, email, major, level, 50, "STUDENT");
-    }
-
     @GetMapping("/student-portal/courses")
     public List<CourseItemDto> listAllCourses() {
         String sql = """
@@ -116,6 +55,9 @@ public class StudentWishlistController {
                        COALESCE((SELECT ROUND(AVG(rv.rating)::numeric, 2) FROM reviews rv WHERE rv.course_id = c.course_id), 4.8) AS avg_rating
                 FROM courses c
                 JOIN users u ON u.user_id = c.instructor_id
+                WHERE c.approval_status = 'APPROVED'
+                  AND c.is_active = TRUE
+                  AND c.deleted_at IS NULL
                 ORDER BY c.course_id ASC
                 """;
         return jdbc.query(sql, (rs, n) -> new CourseItemDto(
@@ -130,7 +72,10 @@ public class StudentWishlistController {
     }
 
     @GetMapping("/wishlist/{studentId}")
-    public List<CourseItemDto> getWishlist(@PathVariable("studentId") long studentId) {
+    public List<CourseItemDto> getWishlist(@PathVariable("studentId") long studentId, Authentication authentication) {
+        TokenClaims claims = SecurityUtils.requireClaims(authentication);
+        SecurityUtils.requireSelf(claims, studentId);
+
         String sql = """
                 SELECT c.course_id, c.title, c.description, c.level, c.price,
                        u.name AS instructor_name,
@@ -149,26 +94,58 @@ public class StudentWishlistController {
                 rs.getDouble("price"),
                 rs.getString("instructor_name"),
                 rs.getDouble("avg_rating")
-        ), studentId);
+        ), claims.userId());
     }
 
     @PostMapping("/wishlist/{studentId}/{courseId}")
     public Map<String, Object> addToWishlist(
             @PathVariable("studentId") long studentId,
-            @PathVariable("courseId") long courseId) {
-        jdbc.update("""
+            @PathVariable("courseId") long courseId,
+            Authentication authentication
+    ) {
+        TokenClaims claims = SecurityUtils.requireClaims(authentication);
+        SecurityUtils.requireSelf(claims, studentId);
+
+        Integer published = jdbc.queryForObject("""
+                SELECT COUNT(*)
+                FROM courses
+                WHERE course_id = ?
+                  AND approval_status = 'APPROVED'
+                  AND is_active = TRUE
+                  AND deleted_at IS NULL
+                """, Integer.class, courseId);
+        if (published == null || published == 0) {
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Course is not approved or available to add to wishlist."
+            );
+        }
+
+        int inserted = jdbc.update("""
                 INSERT INTO wishlists (student_id, course_id)
                 VALUES (?, ?)
                 ON CONFLICT (student_id, course_id) DO NOTHING
-                """, studentId, courseId);
-        return Map.of("status", "added", "studentId", studentId, "courseId", courseId);
+                """, claims.userId(), courseId);
+        if (inserted > 0 && leadScoringService != null) {
+            try {
+                leadScoringService.recordAutomaticStudentEvent(claims.userId(), courseId, "PAGE_VIEW");
+            } catch (Exception ignored) {
+                // Automatic lead signal tracking must never block wishlist bookmarking
+            }
+        }
+        return Map.of("status", "added", "studentId", claims.userId(), "courseId", courseId);
     }
 
     @DeleteMapping("/wishlist/{studentId}/{courseId}")
     public Map<String, Object> removeFromWishlist(
             @PathVariable("studentId") long studentId,
-            @PathVariable("courseId") long courseId) {
-        jdbc.update("DELETE FROM wishlists WHERE student_id = ? AND course_id = ?", studentId, courseId);
-        return Map.of("status", "removed", "studentId", studentId, "courseId", courseId);
+            @PathVariable("courseId") long courseId,
+            Authentication authentication
+    ) {
+        TokenClaims claims = SecurityUtils.requireClaims(authentication);
+        SecurityUtils.requireSelf(claims, studentId);
+
+        jdbc.update("DELETE FROM wishlists WHERE student_id = ? AND course_id = ?", claims.userId(), courseId);
+        return Map.of("status", "removed", "studentId", claims.userId(), "courseId", courseId);
     }
 }

@@ -27,7 +27,11 @@ public class PortfolioRepository {
                     FROM enrollments e JOIN courses c ON c.course_id = e.course_id
                     WHERE c.instructor_id = i.user_id
                       AND e.status IN ('ACTIVE', 'COMPLETED'))                 AS student_count,
-                   (SELECT COUNT(*) FROM courses c WHERE c.instructor_id = i.user_id) AS course_count
+                   (SELECT COUNT(*) FROM courses c
+                    WHERE c.instructor_id = i.user_id
+                      AND c.approval_status = 'APPROVED'
+                      AND c.is_active = TRUE
+                      AND c.deleted_at IS NULL)                                AS course_count
             FROM instructors i
             JOIN users u ON u.user_id = i.user_id
             """;
@@ -77,6 +81,9 @@ public class PortfolioRepository {
                           AND e.status IN ('ACTIVE', 'COMPLETED'))                         AS student_count
                 FROM courses c
                 WHERE c.instructor_id = ?
+                  AND c.approval_status = 'APPROVED'
+                  AND c.is_active = TRUE
+                  AND c.deleted_at IS NULL
                 ORDER BY c.created_at DESC, c.course_id DESC
                 """;
         return jdbc.query(sql, (rs, n) -> new CourseSummary(

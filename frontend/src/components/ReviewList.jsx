@@ -32,7 +32,7 @@ export default function ReviewList({ reviews = [] }) {
 
   // Avatar pastel backgrounds based on student name
   const avatarColors = [
-    "#3b82f6", "#10b981", "#8b5cf6", "#ec4899", "#f59e0b", "#06b6d4"
+    "#15803d", "#eab308", "#16a34a", "#ca8a04", "#65a30d", "#059669"
   ];
   const getAvatarColor = (name = "") => {
     const sum = name.split("").reduce((acc, c) => acc + c.charCodeAt(0), 0);

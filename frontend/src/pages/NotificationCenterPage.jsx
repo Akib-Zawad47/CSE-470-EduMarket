@@ -1,21 +1,12 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { API_BASE_URL } from '../services/apiClient';
+import { useAuth } from '../context/AuthContext';
+import { request } from '../services/apiClient';
 import '../styles/checkout.css';
 
-const API = `${API_BASE_URL}/api/v1/notifications`;
+const API = '/api/v1/notifications';
 
-async function httpJson(url, options = {}) {
-  const response = await fetch(url, options);
-  if (response.status === 204) return null;
-  const data = await response.json().catch(() => null);
-  if (!response.ok) {
-    const message = (data && (data.message || data.error)) || `Request failed (${response.status})`;
-    const err = new Error(message);
-    err.status = response.status;
-    err.response = { status: response.status, data };
-    throw err;
-  }
-  return data;
+function httpJson(path, options = {}) {
+  return request(path, options);
 }
 
 const TYPE_LABELS = {
@@ -27,7 +18,7 @@ const TYPE_LABELS = {
 
 const STATUS_STYLE = {
   SCHEDULED: { background: '#fef3c7', color: '#92400e' },
-  SENDING: { background: '#dbeafe', color: '#1e40af' },
+  SENDING: { background: '#fef9c3', color: '#713f12' },
   SENT: { background: '#d1fae5', color: '#065f46' },
   FAILED: { background: '#fee2e2', color: '#991b1b' },
   CANCELLED: { background: '#e5e7eb', color: '#374151' }
@@ -274,11 +265,11 @@ function BroadcastManager() {
 
           <div style={{ display: 'flex', gap: '10px', marginTop: '16px', flexWrap: 'wrap' }}>
             <button type="button" style={btn('#e5e7eb', '#111827')} disabled={busy} onClick={previewAudience}>Preview audience</button>
-            <button type="submit" style={btn('#4f46e5')} disabled={busy}>{form.when === 'NOW' ? 'Send broadcast' : 'Schedule broadcast'}</button>
+            <button type="submit" style={btn('#15803d')} disabled={busy}>{form.when === 'NOW' ? 'Send broadcast' : 'Schedule broadcast'}</button>
           </div>
 
           {preview && (
-            <div style={{ marginTop: '12px', padding: '10px 12px', background: '#eef2ff', borderRadius: '6px', fontSize: '14px' }}>
+            <div style={{ marginTop: '12px', padding: '10px 12px', background: '#ecfdf3', border: '1px solid #bbf7d0', borderRadius: '6px', fontSize: '14px' }}>
               <strong>{preview.count}</strong> student(s) would receive this.
               {preview.sample.length > 0 && (
                 <div style={{ color: '#4b5563', marginTop: '4px' }}>
@@ -427,7 +418,99 @@ function StudentInbox() {
           {items.map((n) => (
             <li key={n.notificationId} onClick={() => markRead(n)}
               style={{ padding: '12px 14px', borderRadius: '8px', marginBottom: '8px', cursor: n.read ? 'default' : 'pointer',
-                background: n.read ? '#f9fafb' : '#eef2ff', border: `1px solid ${n.read ? '#e5e7eb' : '#c7d2fe'}` }}>
+                background: n.read ? '#f9fafb' : '#ecfdf3', border: `1px solid ${n.read ? '#e5e7eb' : '#bbf7d0'}` }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                <strong style={{ fontWeight: n.read ? 500 : 700 }}>{!n.read && '● '}{n.title}</strong>
+                <span style={{ color: '#6b7280', fontSize: '12px', whiteSpace: 'nowrap' }}>{fmt(n.createdAt)}</span>
+              </div>
+              <div style={{ color: '#4b5563', marginTop: '4px', fontSize: '14px', whiteSpace: 'pre-wrap' }}>{n.message}</div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/* ----------------------------------------------------------------------------------------
+ * Student / Personal In-App Inbox (scoped strictly to the signed-in user)
+ * ------------------------------------------------------------------------------------- */
+function PersonalInbox({ user }) {
+  const userId = user?.userId;
+  const [items, setItems] = useState([]);
+  const [error, setError] = useState(null);
+
+  const loadInbox = useCallback(async () => {
+    if (!userId) return;
+    try {
+      setItems(await httpJson(`${API}/inbox/${encodeURIComponent(userId)}`));
+      setError(null);
+    } catch (err) {
+      setError(errMsg(err));
+    }
+  }, [userId]);
+
+  useEffect(() => {
+    loadInbox();
+    const timer = setInterval(loadInbox, 15000);
+    return () => clearInterval(timer);
+  }, [loadInbox]);
+
+  const markRead = async (n) => {
+    if (n.read || !userId) return;
+    try {
+      await httpJson(`${API}/inbox/${encodeURIComponent(userId)}/${encodeURIComponent(n.notificationId)}/read`, { method: 'PUT' });
+      loadInbox();
+    } catch (err) {
+      setError(errMsg(err));
+    }
+  };
+
+  const markAll = async () => {
+    if (!userId) return;
+    try {
+      await httpJson(`${API}/inbox/${encodeURIComponent(userId)}/read-all`, { method: 'PUT' });
+      loadInbox();
+    } catch (err) {
+      setError(errMsg(err));
+    }
+  };
+
+  const unread = items.filter((n) => !n.read).length;
+
+  return (
+    <section style={card}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '14px' }}>
+        <h2 style={{ margin: 0 }}>
+          My Notifications{' '}
+          {unread > 0 && (
+            <span style={{ background: '#ef4444', color: '#fff', borderRadius: '999px', padding: '2px 9px', fontSize: '13px', marginLeft: '6px' }}>
+              {unread}
+            </span>
+          )}
+        </h2>
+        <button style={{ ...smallBtn, padding: '8px 12px' }} onClick={markAll} disabled={unread === 0}>
+          Mark all read
+        </button>
+      </div>
+      {error && <Notice notice={{ kind: 'err', text: error }} />}
+      {items.length === 0 ? (
+        <p style={{ color: '#6b7280' }}>No notifications yet. New course launches, discounts, and announcements will appear here.</p>
+      ) : (
+        <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+          {items.map((n) => (
+            <li
+              key={n.notificationId}
+              onClick={() => markRead(n)}
+              style={{
+                padding: '12px 14px',
+                borderRadius: '8px',
+                marginBottom: '8px',
+                cursor: n.read ? 'default' : 'pointer',
+                background: n.read ? '#f9fafb' : '#ecfdf3',
+                border: `1px solid ${n.read ? '#e5e7eb' : '#bbf7d0'}`,
+              }}
+            >
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
                 <strong style={{ fontWeight: n.read ? 500 : 700 }}>{!n.read && '● '}{n.title}</strong>
                 <span style={{ color: '#6b7280', fontSize: '12px', whiteSpace: 'nowrap' }}>{fmt(n.createdAt)}</span>
@@ -442,11 +525,27 @@ function StudentInbox() {
 }
 
 export default function NotificationCenter() {
+  const { user } = useAuth();
+  const isAdmin = String(user?.role || '').toUpperCase() === 'ADMIN';
   const [tab, setTab] = useState('admin');
   const tabStyle = (active) => ({
     padding: '8px 16px', border: 'none', borderRadius: '6px', fontWeight: 600, cursor: 'pointer',
-    background: active ? '#4f46e5' : '#e5e7eb', color: active ? '#fff' : '#374151'
+    background: active ? '#15803d' : '#e5e7eb', color: active ? '#fff' : '#374151'
   });
+
+  if (!isAdmin) {
+    return (
+      <div style={{ maxWidth: '1000px', margin: '0 auto', padding: '28px 24px 48px', fontFamily: 'var(--em-font)' }}>
+        <h1 style={{ margin: '0 0 6px', fontSize: '26px', fontWeight: 700, color: '#0f172a', letterSpacing: '-0.02em' }}>
+          Notifications Inbox
+        </h1>
+        <p style={{ color: '#64748b', marginTop: 0, marginBottom: '20px', fontSize: '14px' }}>
+          Updates about new approved courses, discounts, and live sessions tailored to your interests.
+        </p>
+        <PersonalInbox user={user} />
+      </div>
+    );
+  }
 
   return (
     <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '28px 24px 48px', fontFamily: 'var(--em-font)' }}>

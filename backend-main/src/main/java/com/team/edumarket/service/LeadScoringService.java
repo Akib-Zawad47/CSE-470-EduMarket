@@ -228,32 +228,186 @@ public class LeadScoringService {
         Lead lead = leadRepository.findById(leadId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Lead not found: " + leadId));
 
-        Long matchedUserId = leadRepository.findUserIdByEmail(lead.getEmail())
-                .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.BAD_REQUEST,
-                        "No user account matches lead email (" + lead.getEmail() + ") to attach funnel_events."
-                ));
-
         Long resolvedCourseId = request.courseId();
         if (resolvedCourseId == null && lead.getLandingPage() != null) {
             resolvedCourseId = lead.getLandingPage().getCourseId();
         }
         if (resolvedCourseId == null) {
-            resolvedCourseId = leadRepository.findFallbackCourseId()
-                    .orElseThrow(() -> new ResponseStatusException(
-                            HttpStatus.BAD_REQUEST,
-                            "No courseId provided and no courses exist in the database."
-                    ));
+            resolvedCourseId = leadRepository.findFallbackCourseId().orElse(null);
         }
 
+        Optional<Long> matchedUserId = leadRepository.findUserIdByEmail(lead.getEmail());
+        if (matchedUserId.isPresent()) {
+            if (resolvedCourseId == null) {
+                throw new ResponseStatusException(
+                        HttpStatus.BAD_REQUEST,
+                        "No courseId provided and no courses exist in the database."
+                );
+            }
+            leadRepository.insertFunnelEvent(
+                    matchedUserId.get(),
+                    resolvedCourseId,
+                    normalizedEvent,
+                    Timestamp.valueOf(LocalDateTime.now())
+            );
+            return recalculateSingleLead(leadId);
+        }
+
+        // Unregistered prospect lead: record anonymous funnel event (if a course exists) and apply weighted delta
+        if (resolvedCourseId != null) {
+            leadRepository.insertFunnelEvent(
+                    null,
+                    resolvedCourseId,
+                    normalizedEvent,
+                    Timestamp.valueOf(LocalDateTime.now())
+            );
+        }
+        int baseScore = lead.getScore() != null ? lead.getScore() : evaluateLead(lead).score();
+        int delta = (int) Math.round(eventWeights.getOrDefault(normalizedEvent, 0) * 1.25);
+        Long targetCourseId = lead.getLandingPage() != null ? lead.getLandingPage().getCourseId() : null;
+        if (targetCourseId != null && targetCourseId.equals(resolvedCourseId) && delta > 0) {
+            delta += targetCourseBonus;
+        }
+        int updatedScore = Math.max(0, baseScore + delta);
+        lead.setScore(updatedScore);
+        leadRepository.save(lead);
+
+        LeadEvaluation eval = new LeadEvaluation(
+                updatedScore,
+                classifyTier(updatedScore),
+                1L,
+                Map.of(normalizedEvent, 1L)
+        );
+        return toDTO(lead, eval, 1);
+    }
+
+    /**
+     * Unified scoring entry point shared with {@link LeadKanbanService} so Kanban stage moves
+     * and Lead Scoring calculations never overwrite each other with conflicting formulas.
+     */
+    public int calculateScoreForLead(Lead lead) {
+        if (lead == null) return 0;
+        return evaluateLead(lead).score();
+    }
+
+    /**
+     * Automatically ensures a lead record exists for a student (e.g. upon registration or site activity)
+     * and calculates its initial score. Safe and idempotent.
+     */
+    @Transactional
+    public Lead ensureLeadForStudent(String name, String email, String phone, Long pageId) {
+        if (email == null || email.isBlank()) {
+            return null;
+        }
+        String normalizedEmail = email.trim();
+        Optional<Lead> existingOpt = leadRepository.findFirstByEmailIgnoreCase(normalizedEmail);
+        Lead lead;
+        if (existingOpt.isPresent()) {
+            lead = existingOpt.get();
+            if (lead.getLandingPage() == null && pageId != null && landingPageRepository != null) {
+                landingPageRepository.findById(pageId).ifPresent(lead::setLandingPage);
+            }
+            if ((lead.getPhone() == null || lead.getPhone().isBlank()) && phone != null && !phone.isBlank()) {
+                lead.setPhone(phone.trim());
+            }
+        } else {
+            lead = new Lead();
+            lead.setName(name != null && !name.isBlank() ? name.trim() : normalizedEmail);
+            lead.setEmail(normalizedEmail);
+            lead.setPhone(phone != null && !phone.isBlank() ? phone.trim() : null);
+            lead.setStage(Lead.STAGE_LEAD);
+            if (pageId != null && landingPageRepository != null) {
+                landingPageRepository.findById(pageId).ifPresent(lead::setLandingPage);
+            }
+        }
+        lead.setScore(evaluateLead(lead).score());
+        return leadRepository.save(lead);
+    }
+
+    /**
+     * Automatically syncs a student's lead record and recalculates their score after a funnel event
+     * has already been persisted (such as ADD_TO_CART, CHECKOUT_START, PURCHASE, ABANDON, SEARCH, PAGE_VIEW).
+     * Automatically promotes the lead stage to ENROLLED upon a verified PURCHASE.
+     */
+    @Transactional
+    public void syncLeadAfterFunnelActivity(Long userId, String emailHint, String nameHint, String eventType) {
+        String email = emailHint != null && !emailHint.isBlank() ? emailHint.trim() : null;
+        String name = nameHint != null && !nameHint.isBlank() ? nameHint.trim() : null;
+        String phone = null;
+
+        if (userId != null && (email == null || phone == null)) {
+            List<Object[]> rows = leadRepository.findStudentBasicById(userId);
+            if (rows != null && !rows.isEmpty()) {
+                Object[] row = rows.get(0);
+                if (name == null && row[0] != null) name = String.valueOf(row[0]);
+                if (email == null && row[1] != null) email = String.valueOf(row[1]);
+                if (phone == null && row.length > 2 && row[2] != null) phone = String.valueOf(row[2]);
+            } else if (email == null) {
+                return; // Only track STUDENT accounts as leads
+            }
+        }
+        if (email == null || email.isBlank()) {
+            return;
+        }
+
+        Lead lead = ensureLeadForStudent(name, email, phone, null);
+        if (lead == null) {
+            return;
+        }
+        if ("PURCHASE".equalsIgnoreCase(eventType) && !Lead.STAGE_ENROLLED.equals(lead.getStage())) {
+            lead.setStage(Lead.STAGE_ENROLLED);
+        }
+        lead.setScore(evaluateLead(lead).score());
+        leadRepository.save(lead);
+    }
+
+    /**
+     * Automatically records a student funnel event (e.g. PAGE_VIEW on wishlist/catalog or INQUIRY on messaging)
+     * into funnel_events and updates the student's lead score.
+     */
+    @Transactional
+    public void recordAutomaticStudentEvent(Long studentUserId, Long courseId, String eventType) {
+        if (studentUserId == null || eventType == null || eventType.isBlank()) {
+            return;
+        }
+        String normalizedEvent = eventType.trim().toUpperCase(Locale.ROOT);
+        if (!VALID_EVENTS.contains(normalizedEvent)) {
+            return;
+        }
+        List<Object[]> studentRows = leadRepository.findStudentBasicById(studentUserId);
+        if (studentRows == null || studentRows.isEmpty()) {
+            return;
+        }
+        Long targetCourseId = courseId != null
+                ? courseId
+                : leadRepository.findFallbackCourseId().orElse(null);
+        if (targetCourseId == null) {
+            return;
+        }
         leadRepository.insertFunnelEvent(
-                matchedUserId,
-                resolvedCourseId,
+                studentUserId,
+                targetCourseId,
                 normalizedEvent,
                 Timestamp.valueOf(LocalDateTime.now())
         );
+        Object[] row = studentRows.get(0);
+        String name = row[0] != null ? String.valueOf(row[0]) : null;
+        String email = row[1] != null ? String.valueOf(row[1]) : null;
+        syncLeadAfterFunnelActivity(studentUserId, email, name, normalizedEvent);
+    }
 
-        return recalculateSingleLead(leadId);
+    /**
+     * Automatically logs an INQUIRY engagement signal when a student initiates a direct message with an instructor.
+     */
+    @Transactional
+    public void recordStudentInquiry(Long studentUserId, Long instructorUserId) {
+        if (studentUserId == null) {
+            return;
+        }
+        Long courseId = instructorUserId != null
+                ? leadRepository.findApprovedCourseIdByInstructorId(instructorUserId).orElse(null)
+                : null;
+        recordAutomaticStudentEvent(studentUserId, courseId, "INQUIRY");
     }
 
     private LeadEvaluation evaluateLead(Lead lead) {
@@ -291,7 +445,12 @@ public class LeadScoringService {
             rawScore += eventPoints;
         }
 
-        int finalScore = Math.max(0, (int) Math.round(rawScore));
+        int evaluatedScore = Math.max(0, (int) Math.round(rawScore));
+        // Preserve prospect-recorded signal increments when the lead has no registered user account yet
+        int finalScore = (rows.isEmpty() && lead.getScore() != null && lead.getScore() > evaluatedScore
+                && !"LOST".equals(lead.getStage()))
+                ? lead.getScore()
+                : evaluatedScore;
         String tier = classifyTier(finalScore);
         return new LeadEvaluation(finalScore, tier, rows.size(), signalCounts);
     }

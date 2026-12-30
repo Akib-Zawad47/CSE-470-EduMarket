@@ -1,45 +1,27 @@
-import React, { useState } from "react";
+import React from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import {
-  getStoredUser,
-  isBuilderAllowedRole,
-  loginBuilderUser,
-} from "../services/wishlistService";
+import { isBuilderAllowedRole } from "../services/wishlistService";
 import "../styles/builder.css";
 
 /**
  * RBAC guard for Feature 8 (Dynamic Landing Page Builder).
- * Only Instructors, Affiliates, and Admins can create/edit/manage landing pages.
- * Recognizes either the main RBAC AuthContext session or the Student Portal session.
+ * Only Instructors and Admins authenticated via AuthContext can manage landing pages.
  */
 export default function BuilderRoleGuard({ children }) {
-  const { user: authUser, isAuthenticated } = useAuth();
-  const [portalUser, setPortalUser] = useState(() => getStoredUser());
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
+  const { user, isAuthenticated, loading } = useAuth();
+  const currentRole = String(user?.role || "").toUpperCase();
 
-  const activeUser = (isAuthenticated && authUser) ? authUser : portalUser;
-  const currentRole = String(activeUser?.role || "").toUpperCase();
-
-  if (activeUser && isBuilderAllowedRole(currentRole)) {
-    return children;
+  if (loading) {
+    return (
+      <div className="lp-admin-wrapper" style={{ minHeight: "100vh", padding: "64px 20px", textAlign: "center" }}>
+        Verifying session...
+      </div>
+    );
   }
 
-  async function handleMarketingLogin(e) {
-    e.preventDefault();
-    setError("");
-    setLoading(true);
-    try {
-      const authed = await loginBuilderUser(email, password);
-      setPortalUser(authed);
-    } catch (err) {
-      setError(err.message || "Invalid credentials or insufficient role permissions.");
-    } finally {
-      setLoading(false);
-    }
+  if (isAuthenticated && user && isBuilderAllowedRole(currentRole)) {
+    return children;
   }
 
   return (
@@ -72,60 +54,17 @@ export default function BuilderRoleGuard({ children }) {
         >
           <h2 style={{ margin: "0 0 8px", color: "#0f172a" }}>Landing Page Builder Access</h2>
           <p style={{ margin: "0 0 18px", color: "#475569", fontSize: 14 }}>
-            Restricted to <strong>INSTRUCTOR</strong>, <strong>AFFILIATE</strong>, and <strong>ADMIN</strong> accounts.
-            {activeUser && (
+            Restricted to authenticated <strong>INSTRUCTOR</strong> and <strong>ADMIN</strong> accounts.
+            {user && (
               <>
-                {" "}Currently signed in as <strong>{activeUser.name}</strong> ({currentRole || "UNKNOWN"}).
+                {" "}Currently signed in as <strong>{user.name}</strong> ({currentRole || "UNKNOWN"}).
               </>
             )}
           </p>
 
-          {error && (
-            <p className="error" style={{ marginBottom: 14 }}>
-              ⚠ {error}
-            </p>
-          )}
-
-          <form onSubmit={handleMarketingLogin} style={{ display: "grid", gap: 12 }}>
-            <label style={{ display: "grid", gap: 4, fontSize: 13, fontWeight: 600 }}>
-              Email
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                placeholder="instructor@edumarket.test"
-                style={{
-                  padding: "9px 12px",
-                  borderRadius: 8,
-                  border: "1px solid #cbd5e1",
-                  fontSize: 14,
-                }}
-              />
-            </label>
-            <label style={{ display: "grid", gap: 4, fontSize: 13, fontWeight: 600 }}>
-              Password
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                style={{
-                  padding: "9px 12px",
-                  borderRadius: 8,
-                  border: "1px solid #cbd5e1",
-                  fontSize: 14,
-                }}
-              />
-            </label>
-            <button type="submit" className="btn" disabled={loading}>
-              {loading ? "Signing in..." : "Sign in to Builder"}
-            </button>
-          </form>
-
-          <p style={{ marginTop: 16, fontSize: 13, color: "#64748b", textAlign: "center" }}>
-            Or sign in via the main <Link to="/workspace">RBAC Workspace</Link>.
-          </p>
+          <Link to="/login" className="btn" style={{ display: "inline-block", textDecoration: "none" }}>
+            Sign In with Authorized Account
+          </Link>
         </div>
       </div>
     </div>

@@ -1,7 +1,10 @@
 package com.team.edumarket.service;
 
+import com.team.edumarket.model.RewardPointTransaction;
 import com.team.edumarket.model.Student;
+import com.team.edumarket.repository.RewardPointTransactionRepository;
 import com.team.edumarket.repository.StudentRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -9,9 +12,19 @@ import org.springframework.transaction.annotation.Transactional;
 public class RewardService {
 
     private final StudentRepository studentRepository;
+    private final RewardPointTransactionRepository rewardPointTransactionRepository;
+
+    @Autowired
+    public RewardService(
+            StudentRepository studentRepository,
+            RewardPointTransactionRepository rewardPointTransactionRepository
+    ) {
+        this.studentRepository = studentRepository;
+        this.rewardPointTransactionRepository = rewardPointTransactionRepository;
+    }
 
     public RewardService(StudentRepository studentRepository) {
-        this.studentRepository = studentRepository;
+        this(studentRepository, null);
     }
 
     public int getBalance(Long studentId) {
@@ -30,6 +43,17 @@ public class RewardService {
         if (updated == 0) {
             throw new IllegalArgumentException("Not enough reward points");
         }
-        return getBalance(studentId);
+        int remaining = getBalance(studentId);
+        if (rewardPointTransactionRepository != null) {
+            RewardPointTransaction tx = new RewardPointTransaction();
+            tx.setStudentId(studentId);
+            tx.setDeltaPoints(-points);
+            tx.setBalanceAfter(remaining);
+            tx.setTxType(RewardPointTransaction.TYPE_MANUAL_REDEEM);
+            tx.setReferenceType("REWARD");
+            tx.setNotes("Manual reward point redemption");
+            rewardPointTransactionRepository.save(tx);
+        }
+        return remaining;
     }
 }

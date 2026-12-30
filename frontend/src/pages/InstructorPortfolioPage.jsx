@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useMemo } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 import { fetchPortfolio, updateInstructorProfile } from "../services/portfolioService";
 import RatingStars from "../components/RatingStars";
 import CourseCard from "../components/CourseCard";
@@ -9,6 +10,15 @@ import "../styles/portfolio.css";
 
 export default function InstructorPortfolioPage() {
   const { id } = useParams();
+  const navigate = useNavigate();
+  const { user, isAuthenticated } = useAuth();
+  const userRole = String(user?.role || "").toUpperCase();
+  const canEnroll = isAuthenticated && userRole === "STUDENT";
+  const canEditProfile =
+    isAuthenticated &&
+    user &&
+    (userRole === "ADMIN" ||
+      (userRole === "INSTRUCTOR" && Number(user.userId) === Number(id)));
   const [portfolio, setPortfolio] = useState(null);
   const [loadedId, setLoadedId] = useState(null);
   const [error, setError] = useState("");
@@ -76,13 +86,15 @@ export default function InstructorPortfolioPage() {
   };
 
   const handleEnrollCourse = (course) => {
+    if (!canEnroll) return;
     setSelectedCourseForEnroll(course);
   };
 
   const confirmEnrollment = () => {
-    const courseTitle = selectedCourseForEnroll?.title;
+    if (!canEnroll || !selectedCourseForEnroll) return;
+    const courseId = selectedCourseForEnroll.courseId;
     setSelectedCourseForEnroll(null);
-    showToast(`📌 Enrollment initiated for "${courseTitle}". Ready for Feature 12 Checkout & Invoicing.`);
+    navigate(`/checkout?courseId=${encodeURIComponent(courseId)}`);
   };
 
   const handleOpenEditModal = () => {
@@ -345,16 +357,18 @@ export default function InstructorPortfolioPage() {
                   <span>Share Profile</span>
                 </button>
 
-                <button
-                  type="button"
-                  className="btn-glass-secondary"
-                  onClick={handleOpenEditModal}
-                >
-                  <svg viewBox="0 0 20 20" fill="currentColor" className="icon-sm">
-                    <path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z" />
-                  </svg>
-                  <span>Edit Profile</span>
-                </button>
+                {canEditProfile && (
+                  <button
+                    type="button"
+                    className="btn-glass-secondary"
+                    onClick={handleOpenEditModal}
+                  >
+                    <svg viewBox="0 0 20 20" fill="currentColor" className="icon-sm">
+                      <path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zM11.379 5.793L3 14.172V17h2.828l8.38-8.379-2.83-2.828z" />
+                    </svg>
+                    <span>Edit Profile</span>
+                  </button>
+                )}
 
               </div>
             </div>
@@ -523,7 +537,8 @@ export default function InstructorPortfolioPage() {
                       <CourseCard
                         key={c.courseId}
                         course={c}
-                        onSelectCourse={handleEnrollCourse}
+                        canEnroll={canEnroll}
+                        onSelectCourse={canEnroll ? handleEnrollCourse : undefined}
                       />
                     ))}
                   </div>
@@ -580,8 +595,8 @@ export default function InstructorPortfolioPage() {
         </div>
       )}
 
-      {/* Course Enrollment Modal (Feature 12 Integration Preview) */}
-      {selectedCourseForEnroll && (
+      {/* Course Enrollment Modal (Students Only) */}
+      {canEnroll && selectedCourseForEnroll && (
         <div className="modal-overlay" onClick={() => setSelectedCourseForEnroll(null)}>
           <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">

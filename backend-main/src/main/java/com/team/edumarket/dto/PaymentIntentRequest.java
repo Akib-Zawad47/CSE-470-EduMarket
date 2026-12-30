@@ -2,6 +2,9 @@ package com.team.edumarket.dto;
 
 import java.util.List;
 
+/**
+ * Payment intent request. Gateway credentials are loaded strictly from backend environment variables.
+ */
 public class PaymentIntentRequest {
     private Long studentId;
     private List<Long> courseIds;
@@ -9,9 +12,6 @@ public class PaymentIntentRequest {
     private Integer pointsToRedeem;
     private String paymentMethod;
     private String gatewayProvider;
-    private String stripeSecretKey;
-    private String sslStoreId;
-    private String sslStorePasswd;
 
     public Long getStudentId() { return studentId; }
     public void setStudentId(Long studentId) { this.studentId = studentId; }
@@ -25,10 +25,4 @@ public class PaymentIntentRequest {
     public void setPaymentMethod(String paymentMethod) { this.paymentMethod = paymentMethod; }
     public String getGatewayProvider() { return gatewayProvider; }
     public void setGatewayProvider(String gatewayProvider) { this.gatewayProvider = gatewayProvider; }
-    public String getStripeSecretKey() { return stripeSecretKey; }
-    public void setStripeSecretKey(String stripeSecretKey) { this.stripeSecretKey = stripeSecretKey; }
-    public String getSslStoreId() { return sslStoreId; }
-    public void setSslStoreId(String sslStoreId) { this.sslStoreId = sslStoreId; }
-    public String getSslStorePasswd() { return sslStorePasswd; }
-    public void setSslStorePasswd(String sslStorePasswd) { this.sslStorePasswd = sslStorePasswd; }
 }

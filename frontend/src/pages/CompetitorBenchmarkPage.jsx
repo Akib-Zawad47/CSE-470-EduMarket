@@ -166,7 +166,7 @@ export default function CompetitorBenchmarkPage() {
               </div>
             </div>
 
-            <div className="shoily-card" style={{ borderLeft: '4px solid #2563eb' }}>
+            <div className="shoily-card" style={{ borderLeft: '4px solid #15803d' }}>
               <strong>Pricing Insight:</strong> {activeReport.recommendation}
             </div>
 

@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useAuth } from '../context/AuthContext';
 import {
   fetchInvoices,
   fetchPayments,
   fetchStudents,
-  getInvoicePdfUrl,
-  getBatchReceiptPdfUrl
+  downloadInvoicePdf,
+  downloadBatchReceiptPdf
 } from '../services/checkoutService';
 import '../styles/checkout.css';
 
@@ -17,6 +18,9 @@ const STATUS_CLASS = {
 };
 
 export default function InvoicesPage() {
+  const { user } = useAuth();
+  const isAdmin = String(user?.role || '').toUpperCase() === 'ADMIN';
+
   const [students, setStudents] = useState([]);
   const [filterStudentId, setFilterStudentId] = useState('');
   const [invoices, setInvoices] = useState([]);
@@ -25,31 +29,49 @@ export default function InvoicesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  const loadData = async (studentIdValue) => {
+  const loadData = useCallback(async (studentIdValue) => {
     setLoading(true);
     setError('');
     try {
-      const sid = studentIdValue ? Number(studentIdValue) : undefined;
-      const [invRes, payRes, stuRes] = await Promise.all([
-        fetchInvoices(sid),
-        fetchPayments(sid),
-        students.length === 0 ? fetchStudents() : Promise.resolve(students)
-      ]);
-      setInvoices(invRes);
-      setPayments(payRes);
-      if (students.length === 0) {
+      const sid = isAdmin && studentIdValue ? Number(studentIdValue) : undefined;
+      const tasks = [fetchInvoices(sid), fetchPayments(sid)];
+      if (isAdmin && students.length === 0) {
+        tasks.push(fetchStudents().catch(() => []));
+      }
+      const [invRes, payRes, stuRes] = await Promise.all(tasks);
+      setInvoices(invRes || []);
+      setPayments(payRes || []);
+      if (isAdmin && stuRes) {
         setStudents(stuRes);
       }
     } catch (err) {
-      setError('Failed to load invoices and payment history from backend.');
+      setError(err?.message || 'Failed to load invoices and payment history from backend.');
     } finally {
       setLoading(false);
     }
-  };
+  }, [isAdmin, students.length]);
 
   useEffect(() => {
     loadData(filterStudentId);
-  }, [filterStudentId]);
+  }, [filterStudentId, loadData]);
+
+  const handleDownloadPdf = async (invoiceId, invoiceNumber) => {
+    setError('');
+    try {
+      await downloadInvoicePdf(invoiceId, invoiceNumber);
+    } catch (err) {
+      setError(err?.message || 'Unable to download invoice PDF.');
+    }
+  };
+
+  const handleDownloadBatch = async () => {
+    setError('');
+    try {
+      await downloadBatchReceiptPdf(invoices.slice(0, 14).map((i) => i.invoiceId));
+    } catch (err) {
+      setError(err?.message || 'Unable to export combined receipt PDF.');
+    }
+  };
 
   const totalRevenue = invoices.reduce((sum, inv) => sum + Number(inv.totalAmount || 0), 0);
 
@@ -58,32 +80,33 @@ export default function InvoicesPage() {
       <div className="checkout-header">
         <div>
           <h1>Invoices &amp; Payment History</h1>
-          <p>Review generated PDF invoices, promotion attributions, and payment gateway transaction logs.</p>
+          <p>Review generated PDF invoices, promotion attributions, and payment transaction logs.</p>
         </div>
         <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
-          <select
-            className="form-input"
-            style={{ width: 'auto', minWidth: '220px' }}
-            value={filterStudentId}
-            onChange={(e) => setFilterStudentId(e.target.value)}
-          >
-            <option value="">All Students</option>
-            {students.map((s) => (
-              <option key={s.userId} value={s.userId}>
-                #{s.userId} — {s.name}
-              </option>
-            ))}
-          </select>
+          {isAdmin && (
+            <select
+              className="form-input"
+              style={{ width: 'auto', minWidth: '220px' }}
+              value={filterStudentId}
+              onChange={(e) => setFilterStudentId(e.target.value)}
+            >
+              <option value="">All Students</option>
+              {students.map((s) => (
+                <option key={s.userId} value={s.userId}>
+                  #{s.userId} — {s.name}
+                </option>
+              ))}
+            </select>
+          )}
 
           {invoices.length > 1 && (
-            <a
+            <button
+              type="button"
               className="btn btn-primary"
-              href={getBatchReceiptPdfUrl(invoices.slice(0, 14).map((i) => i.invoiceId))}
-              target="_blank"
-              rel="noreferrer"
+              onClick={handleDownloadBatch}
             >
               Export Combined PDF ({Math.min(invoices.length, 14)})
-            </a>
+            </button>
           )}
         </div>
       </div>
@@ -109,7 +132,7 @@ export default function InvoicesPage() {
         </div>
 
         <div className="student-pills">
-          <span className="pill pill-green">Invoiced Revenue: ${totalRevenue.toFixed(2)}</span>
+          <span className="pill pill-green">Invoiced Total: ৳{totalRevenue.toFixed(2)}</span>
         </div>
       </div>
 
@@ -118,7 +141,7 @@ export default function InvoicesPage() {
           <p style={{ color: '#64748b' }}>Loading records...</p>
         ) : activeTab === 'invoices' ? (
           invoices.length === 0 ? (
-            <p style={{ color: '#64748b' }}>No invoices found for the selected filter.</p>
+            <p style={{ color: '#64748b' }}>No invoices found.</p>
           ) : (
             <table className="data-table">
               <thead>
@@ -145,26 +168,25 @@ export default function InvoicesPage() {
                     <td>
                       {inv.couponCode ? (
                         <span className="pill pill-amber">
-                          {inv.couponCode} (-${Number(inv.discountAmount).toFixed(2)})
+                          {inv.couponCode} (-৳{Number(inv.discountAmount).toFixed(2)})
                         </span>
                       ) : Number(inv.discountAmount) > 0 ? (
-                        <span className="pill pill-green">Points (-${Number(inv.discountAmount).toFixed(2)})</span>
+                        <span className="pill pill-green">Points (-৳{Number(inv.discountAmount).toFixed(2)})</span>
                       ) : (
                         <span style={{ color: '#94a3b8' }}>—</span>
                       )}
                     </td>
                     <td>{inv.paymentMethod}</td>
-                    <td style={{ fontWeight: 700 }}>${Number(inv.totalAmount).toFixed(2)}</td>
+                    <td style={{ fontWeight: 700 }}>৳{Number(inv.totalAmount).toFixed(2)}</td>
                     <td>{inv.issueDate}</td>
                     <td>
-                      <a
+                      <button
+                        type="button"
                         className="btn btn-outline"
-                        href={getInvoicePdfUrl(inv.invoiceId)}
-                        target="_blank"
-                        rel="noreferrer"
+                        onClick={() => handleDownloadPdf(inv.invoiceId, inv.invoiceNumber)}
                       >
                         Download PDF
-                      </a>
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -194,7 +216,7 @@ export default function InvoicesPage() {
                   <td>{p.studentName}</td>
                   <td>{p.courseTitle}</td>
                   <td>{p.paymentMethod}</td>
-                  <td style={{ fontWeight: 700 }}>${Number(p.amount).toFixed(2)}</td>
+                  <td style={{ fontWeight: 700 }}>৳{Number(p.amount).toFixed(2)}</td>
                   <td>
                     <span className={`pill ${STATUS_CLASS[p.paymentStatus] || 'pill-slate'}`}>
                       {p.paymentStatus}
@@ -202,14 +224,14 @@ export default function InvoicesPage() {
                   </td>
                   <td>
                     {p.invoiceId ? (
-                      <a
-                        href={getInvoicePdfUrl(p.invoiceId)}
-                        target="_blank"
-                        rel="noreferrer"
-                        style={{ color: '#1d4ed8', fontWeight: 600 }}
+                      <button
+                        type="button"
+                        className="btn btn-outline"
+                        style={{ padding: '4px 10px', fontSize: '12px' }}
+                        onClick={() => handleDownloadPdf(p.invoiceId, p.invoiceNumber)}
                       >
                         {p.invoiceNumber}
-                      </a>
+                      </button>
                     ) : (
                       <span style={{ color: '#94a3b8' }}>—</span>
                     )}

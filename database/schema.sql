@@ -4,18 +4,32 @@
 
 BEGIN;
 
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
 -- ---------------------------------------------------------------
 -- 1. USERS (RBAC) : joined-table inheritance, disjoint specialization
 -- ---------------------------------------------------------------
 CREATE TABLE users (
-    user_id        BIGSERIAL PRIMARY KEY,
-    name           VARCHAR(120) NOT NULL,
-    email          VARCHAR(255) NOT NULL UNIQUE,
-    password_hash  VARCHAR(255) NOT NULL,
-    phone          VARCHAR(30),
-    role           VARCHAR(15)  NOT NULL
-                   CHECK (role IN ('ADMIN','INSTRUCTOR','STUDENT','AFFILIATE')),
-    created_at     TIMESTAMP    NOT NULL DEFAULT now(),
+    user_id         BIGSERIAL PRIMARY KEY,
+    name            VARCHAR(120) NOT NULL,
+    email           VARCHAR(255) NOT NULL UNIQUE,
+    password_hash   VARCHAR(255) NOT NULL,
+    phone           VARCHAR(30),
+    role            VARCHAR(15)  NOT NULL
+                    CHECK (role IN ('ADMIN','INSTRUCTOR','STUDENT','AFFILIATE')),
+    approval_status VARCHAR(20)  NOT NULL DEFAULT 'APPROVED'
+                    CHECK (approval_status IN ('PENDING','APPROVED','REJECTED')),
+    account_status  VARCHAR(20)  NOT NULL DEFAULT 'ACTIVE'
+                    CHECK (account_status IN ('ACTIVE','SUSPENDED','DEACTIVATED')),
+    token_version   INT          NOT NULL DEFAULT 0 CHECK (token_version >= 0),
+    deleted_at      TIMESTAMP    NULL,
+    approved_by     BIGINT       NULL REFERENCES users (user_id) ON DELETE SET NULL,
+    approved_at     TIMESTAMP    NULL,
+    rejection_reason TEXT        NULL,
+    status_reason   TEXT         NULL,
+    status_updated_by BIGINT     NULL REFERENCES users (user_id) ON DELETE SET NULL,
+    status_updated_at TIMESTAMP  NULL,
+    created_at      TIMESTAMP    NOT NULL DEFAULT now(),
     UNIQUE (user_id, role)               -- lets subtype tables enforce the role
 );
 
@@ -58,13 +72,68 @@ CREATE TABLE affiliates (
 -- 2. COURSES, ENROLLMENT, CHECKOUT
 -- ---------------------------------------------------------------
 CREATE TABLE courses (
-    course_id      BIGSERIAL PRIMARY KEY,
-    instructor_id  BIGINT NOT NULL REFERENCES instructors (user_id),
-    title          VARCHAR(200) NOT NULL,
-    description    TEXT,
-    level          VARCHAR(30),
-    price          NUMERIC(10,2) NOT NULL CHECK (price >= 0),
+    course_id               BIGSERIAL PRIMARY KEY,
+    instructor_id           BIGINT NOT NULL REFERENCES instructors (user_id),
+    title                   VARCHAR(200) NOT NULL,
+    description             TEXT,
+    level                   VARCHAR(30),
+    price                   NUMERIC(10,2) NOT NULL CHECK (price >= 0),
+    approval_status         VARCHAR(20) NOT NULL DEFAULT 'APPROVED'
+                            CHECK (approval_status IN ('DRAFT','PENDING','APPROVED','REJECTED')),
+    approved_by             BIGINT NULL REFERENCES users (user_id) ON DELETE SET NULL,
+    approved_at             TIMESTAMP NULL,
+    rejection_reason        TEXT NULL,
+    is_active               BOOLEAN NOT NULL DEFAULT TRUE,
+    submitted_at            TIMESTAMP NULL,
+    published_at            TIMESTAMP NULL,
+    deleted_at              TIMESTAMP NULL,
+    pending_revision_status VARCHAR(20) NULL
+                            CHECK (pending_revision_status IS NULL
+                                   OR pending_revision_status IN ('PENDING_REVIEW','APPROVED','REJECTED')),
+    updated_at              TIMESTAMP NOT NULL DEFAULT now(),
+    created_at              TIMESTAMP NOT NULL DEFAULT now()
+);
+
+CREATE TABLE admin_audit_logs (
+    audit_id       BIGSERIAL PRIMARY KEY,
+    admin_user_id  BIGINT NULL REFERENCES users (user_id) ON DELETE SET NULL,
+    action         VARCHAR(60) NOT NULL,
+    target_type    VARCHAR(30) NOT NULL,
+    target_id      BIGINT NULL,
+    previous_state VARCHAR(120) NULL,
+    new_state      VARCHAR(120) NULL,
+    reason         TEXT NULL,
     created_at     TIMESTAMP NOT NULL DEFAULT now()
+);
+
+CREATE TABLE course_review_history (
+    review_history_id BIGSERIAL PRIMARY KEY,
+    course_id         BIGINT NOT NULL REFERENCES courses (course_id) ON DELETE RESTRICT,
+    reviewer_user_id  BIGINT NULL REFERENCES users (user_id) ON DELETE SET NULL,
+    decision          VARCHAR(30) NOT NULL CHECK (decision IN (
+                          'SUBMITTED','APPROVED','REJECTED','RESUBMITTED',
+                          'REVISION_SUBMITTED','REVISION_APPROVED','REVISION_REJECTED',
+                          'ARCHIVED','RESTORED'
+                      )),
+    notes             TEXT NULL,
+    created_at        TIMESTAMP NOT NULL DEFAULT now()
+);
+
+CREATE TABLE course_revisions (
+    revision_id          BIGSERIAL PRIMARY KEY,
+    course_id            BIGINT NOT NULL REFERENCES courses (course_id) ON DELETE RESTRICT,
+    instructor_id        BIGINT NOT NULL REFERENCES instructors (user_id) ON DELETE RESTRICT,
+    proposed_title       VARCHAR(200) NOT NULL,
+    proposed_description TEXT NULL,
+    proposed_level       VARCHAR(30) NULL,
+    proposed_price       NUMERIC(10,2) NOT NULL CHECK (proposed_price >= 0),
+    change_summary       TEXT NULL,
+    status               VARCHAR(20) NOT NULL DEFAULT 'PENDING_REVIEW'
+                         CHECK (status IN ('PENDING_REVIEW','APPROVED','REJECTED','SUPERSEDED')),
+    submitted_at         TIMESTAMP NOT NULL DEFAULT now(),
+    reviewed_by          BIGINT NULL REFERENCES users (user_id) ON DELETE SET NULL,
+    reviewed_at          TIMESTAMP NULL,
+    review_notes         TEXT NULL
 );
 
 CREATE TABLE promotions (
@@ -102,12 +171,81 @@ CREATE TABLE payments (
     transaction_date  TIMESTAMP NOT NULL DEFAULT now()
 );
 
+CREATE SEQUENCE invoice_number_seq START WITH 1 INCREMENT BY 1;
+
 CREATE TABLE invoices (
     invoice_id      BIGSERIAL PRIMARY KEY,
-    payment_id      BIGINT NOT NULL UNIQUE REFERENCES payments (payment_id) ON DELETE CASCADE,  -- 1:1
+    payment_id      BIGINT NOT NULL UNIQUE REFERENCES payments (payment_id) ON DELETE RESTRICT,
     invoice_number  VARCHAR(40) NOT NULL UNIQUE,
     total_amount    NUMERIC(10,2) NOT NULL CHECK (total_amount >= 0),
+    currency        VARCHAR(10) NOT NULL DEFAULT 'BDT',
+    original_price  NUMERIC(10,2) NULL,
+    promo_discount  NUMERIC(10,2) NOT NULL DEFAULT 0,
+    points_redeemed INT NOT NULL DEFAULT 0,
+    points_discount NUMERIC(10,2) NOT NULL DEFAULT 0,
+    course_title    VARCHAR(200) NULL,
     issue_date      DATE NOT NULL DEFAULT CURRENT_DATE
+);
+
+CREATE TABLE payment_attempts (
+    attempt_id         BIGSERIAL PRIMARY KEY,
+    idempotency_key    VARCHAR(120) NOT NULL UNIQUE,
+    student_id         BIGINT NOT NULL REFERENCES students (user_id) ON DELETE RESTRICT,
+    gateway_provider   VARCHAR(40) NOT NULL,
+    intent_id          VARCHAR(120) NULL,
+    transaction_ref    VARCHAR(120) NULL UNIQUE,
+    currency           VARCHAR(10) NOT NULL DEFAULT 'BDT',
+    expected_amount    NUMERIC(10,2) NOT NULL CHECK (expected_amount >= 0),
+    payment_method     VARCHAR(30) NOT NULL,
+    status             VARCHAR(25) NOT NULL DEFAULT 'PENDING'
+                       CHECK (status IN ('PENDING','PAID','FAILED','CANCELLED','REFUNDED')),
+    cart_snapshot_json TEXT NOT NULL,
+    gateway_page_url   VARCHAR(500) NULL,
+    validation_id      VARCHAR(120) NULL,
+    failure_reason     TEXT NULL,
+    created_at         TIMESTAMP NOT NULL DEFAULT now(),
+    updated_at         TIMESTAMP NOT NULL DEFAULT now(),
+    completed_at       TIMESTAMP NULL
+);
+
+CREATE TABLE reward_point_transactions (
+    tx_id          BIGSERIAL PRIMARY KEY,
+    student_id     BIGINT NOT NULL REFERENCES students (user_id) ON DELETE RESTRICT,
+    delta_points   INT NOT NULL CHECK (delta_points <> 0),
+    balance_after  INT NOT NULL CHECK (balance_after >= 0),
+    tx_type        VARCHAR(30) NOT NULL
+                   CHECK (tx_type IN ('CHECKOUT_REDEEM','MANUAL_REDEEM','REFERRAL_BONUS','REFUND_RESTORE','ADMIN_ADJUST')),
+    reference_type VARCHAR(30) NULL,
+    reference_id   BIGINT NULL,
+    notes          TEXT NULL,
+    created_at     TIMESTAMP NOT NULL DEFAULT now()
+);
+
+CREATE TABLE affiliate_commissions (
+    commission_id     BIGSERIAL PRIMARY KEY,
+    affiliate_id      BIGINT NOT NULL REFERENCES affiliates (user_id) ON DELETE RESTRICT,
+    payment_id        BIGINT NOT NULL REFERENCES payments (payment_id) ON DELETE RESTRICT,
+    enrollment_id     BIGINT NOT NULL REFERENCES enrollments (enrollment_id) ON DELETE RESTRICT,
+    tier              SMALLINT NOT NULL CHECK (tier IN (1, 2)),
+    commission_rate   NUMERIC(5,2) NOT NULL CHECK (commission_rate BETWEEN 0 AND 100),
+    gross_amount      NUMERIC(10,2) NOT NULL CHECK (gross_amount >= 0),
+    commission_amount NUMERIC(10,2) NOT NULL CHECK (commission_amount >= 0),
+    status            VARCHAR(20) NOT NULL DEFAULT 'EARNED'
+                      CHECK (status IN ('EARNED','PAID_OUT','REVERSED')),
+    created_at        TIMESTAMP NOT NULL DEFAULT now(),
+    UNIQUE (affiliate_id, payment_id, tier)
+);
+
+CREATE TABLE refunds (
+    refund_id    BIGSERIAL PRIMARY KEY,
+    payment_id   BIGINT NOT NULL REFERENCES payments (payment_id) ON DELETE RESTRICT,
+    amount       NUMERIC(10,2) NOT NULL CHECK (amount >= 0),
+    reason       TEXT NULL,
+    status       VARCHAR(20) NOT NULL DEFAULT 'REQUESTED'
+                 CHECK (status IN ('REQUESTED','PROCESSED','REJECTED')),
+    processed_by BIGINT NULL REFERENCES users (user_id) ON DELETE SET NULL,
+    created_at   TIMESTAMP NOT NULL DEFAULT now(),
+    processed_at TIMESTAMP NULL
 );
 
 CREATE TABLE reviews (
@@ -351,25 +489,57 @@ CREATE TABLE competitor_prices (
     recorded_at       TIMESTAMP NOT NULL DEFAULT now()
 );
 
+CREATE TABLE interest_categories (
+    interest_id    BIGSERIAL PRIMARY KEY,
+    interest_name  VARCHAR(100) NOT NULL UNIQUE,
+    description    TEXT,
+    is_active      BOOLEAN NOT NULL DEFAULT TRUE
+);
+
+CREATE TABLE student_interests (
+    student_id   BIGINT NOT NULL REFERENCES students (user_id) ON DELETE CASCADE,
+    interest_id  BIGINT NOT NULL REFERENCES interest_categories (interest_id) ON DELETE CASCADE,
+    selected_at  TIMESTAMP NOT NULL DEFAULT now(),
+    PRIMARY KEY (student_id, interest_id)
+);
+
 -- ---------------------------------------------------------------
--- INDEXES (foreign keys + reporting queries)
+-- INDEXES (foreign keys, uniqueness + reporting queries)
 -- ---------------------------------------------------------------
-CREATE INDEX idx_courses_instructor      ON courses (instructor_id);
-CREATE INDEX idx_promotions_course       ON promotions (course_id);
-CREATE INDEX idx_enrollments_course      ON enrollments (course_id);
-CREATE INDEX idx_payments_enrollment     ON payments (enrollment_id);
-CREATE INDEX idx_reviews_course          ON reviews (course_id);
-CREATE INDEX idx_leads_stage             ON leads (stage, score DESC);
-CREATE INDEX idx_funnel_course_time      ON funnel_events (course_id, event_time);
-CREATE INDEX idx_funnel_type             ON funnel_events (event_type);
-CREATE INDEX idx_clicks_affiliate        ON affiliate_clicks (affiliate_id, clicked_at);
-CREATE INDEX idx_ad_metrics_campaign     ON ad_metrics (campaign_id, recorded_at);
-CREATE INDEX idx_audit_campaign          ON campaign_audit_logs (campaign_id, action_date);
-CREATE INDEX idx_notifications_user      ON notifications (user_id, is_read);
-CREATE INDEX idx_messages_thread         ON messages (thread_id, sent_at);
-CREATE INDEX idx_chat_messages_session   ON chat_messages (session_id, sent_at);
-CREATE INDEX idx_recommendations_student ON recommendations (student_id, score DESC);
-CREATE INDEX idx_competitor_course       ON competitor_prices (course_id, recorded_at);
+CREATE INDEX idx_users_lower_email             ON users (LOWER(email));
+CREATE INDEX idx_users_approval_account        ON users (approval_status, account_status);
+CREATE INDEX idx_users_role_approval_account   ON users (role, approval_status, account_status);
+CREATE INDEX idx_courses_instructor            ON courses (instructor_id);
+CREATE INDEX idx_courses_approval_status       ON courses (approval_status, created_at DESC);
+CREATE INDEX idx_courses_public_catalog        ON courses (approval_status, is_active, deleted_at, created_at DESC);
+CREATE INDEX idx_admin_audit_logs_created      ON admin_audit_logs (created_at DESC);
+CREATE INDEX idx_admin_audit_logs_target       ON admin_audit_logs (target_type, target_id);
+CREATE INDEX idx_course_review_history_course  ON course_review_history (course_id, created_at DESC);
+CREATE INDEX idx_course_revisions_course_status ON course_revisions (course_id, status, submitted_at DESC);
+CREATE INDEX idx_course_revisions_status       ON course_revisions (status, submitted_at DESC);
+CREATE INDEX idx_promotions_course             ON promotions (course_id);
+CREATE INDEX idx_enrollments_course            ON enrollments (course_id);
+CREATE INDEX idx_payments_enrollment           ON payments (enrollment_id);
+CREATE INDEX idx_reviews_course                ON reviews (course_id);
+CREATE INDEX idx_wishlists_student             ON wishlists (student_id, added_at DESC);
+CREATE INDEX idx_leads_stage                   ON leads (stage, score DESC);
+CREATE INDEX idx_funnel_course_time            ON funnel_events (course_id, event_time);
+CREATE INDEX idx_funnel_type                   ON funnel_events (event_type);
+CREATE INDEX idx_clicks_affiliate              ON affiliate_clicks (affiliate_id, clicked_at);
+CREATE INDEX idx_social_posts_status           ON social_posts (status, scheduled_time);
+CREATE INDEX idx_ad_metrics_campaign           ON ad_metrics (campaign_id, recorded_at);
+CREATE INDEX idx_audit_campaign                ON campaign_audit_logs (campaign_id, action_date);
+CREATE INDEX idx_notifications_user            ON notifications (user_id, is_read);
+CREATE INDEX idx_messages_thread               ON messages (thread_id, sent_at);
+CREATE INDEX idx_chat_messages_session         ON chat_messages (session_id, sent_at);
+CREATE INDEX idx_recommendations_student       ON recommendations (student_id, score DESC);
+CREATE INDEX idx_competitor_course             ON competitor_prices (course_id, recorded_at);
+CREATE UNIQUE INDEX uq_referrals_referred_id       ON referrals (referred_id) WHERE referred_id IS NOT NULL;
+CREATE UNIQUE INDEX uq_affiliate_clicks_enrollment ON affiliate_clicks (enrollment_id) WHERE enrollment_id IS NOT NULL;
+CREATE INDEX idx_payment_attempts_student      ON payment_attempts (student_id, created_at DESC);
+CREATE INDEX idx_reward_tx_student             ON reward_point_transactions (student_id, created_at DESC);
+CREATE INDEX idx_affiliate_commissions_aff     ON affiliate_commissions (affiliate_id, created_at DESC);
+CREATE INDEX idx_refunds_payment               ON refunds (payment_id);
 
 -- ---------------------------------------------------------------
 -- REPORTING VIEWS (features 2, 17, 18, 19)

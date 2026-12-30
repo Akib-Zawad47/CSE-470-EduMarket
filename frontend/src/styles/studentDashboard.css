@@ -4,7 +4,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: linear-gradient(135deg, #0d1224 0%, #151c36 55%, #1e2749 100%);
+  background: linear-gradient(135deg, #071e12 0%, #14432a 55%, #166534 100%);
   font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   padding: 24px;
 }
@@ -12,8 +12,8 @@
 .auth-card {
   width: 100%;
   max-width: 430px;
-  background: #171f38;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #0d261a;
+  border: 1px solid rgba(250, 204, 21, 0.16);
   border-radius: 18px;
   padding: 36px 32px;
   color: #f8fafc;
@@ -68,9 +68,9 @@
 }
 
 .auth-tab.active {
-  background: linear-gradient(90deg, #2b4499 0%, #3b5bdb 100%);
+  background: linear-gradient(90deg, #15803d 0%, #16a34a 100%);
   color: #ffffff;
-  box-shadow: 0 4px 12px rgba(59, 91, 219, 0.35);
+  box-shadow: 0 4px 12px rgba(21, 128, 61, 0.35);
 }
 
 .auth-form {
@@ -102,7 +102,7 @@
 
 .auth-field input:focus,
 .auth-field select:focus {
-  border-color: #4c6ef5;
+  border-color: #22c55e;
 }
 
 .auth-submit-btn {
@@ -110,7 +110,7 @@
   padding: 12px 18px;
   border: none;
   border-radius: 10px;
-  background: linear-gradient(90deg, #364fc7 0%, #4c6ef5 100%);
+  background: linear-gradient(90deg, #15803d 0%, #16a34a 100%);
   color: #ffffff;
   font-size: 15px;
   font-weight: 700;
@@ -120,7 +120,7 @@
 
 .auth-submit-btn:hover {
   transform: translateY(-1px);
-  box-shadow: 0 8px 20px rgba(76, 110, 245, 0.4);
+  box-shadow: 0 8px 20px rgba(21, 128, 61, 0.4);
 }
 
 .auth-error {
@@ -176,8 +176,8 @@
 .edumarket-sidebar {
   width: 265px;
   min-width: 265px;
-  background: linear-gradient(180deg, #0b1021 0%, #131a30 50%, #151c35 100%);
-  color: #cbd5e1;
+  background: linear-gradient(180deg, #081c12 0%, #0e2e1d 50%, #143d27 100%);
+  color: #d1e7d8;
   display: flex;
   flex-direction: column;
   padding: 22px 16px;
@@ -241,10 +241,10 @@
 }
 
 .sidebar-item.active {
-  background: linear-gradient(90deg, #1d3587 0%, #2c3e86 100%);
+  background: linear-gradient(90deg, #15803d 0%, #166534 100%);
   color: #ffffff;
   font-weight: 600;
-  box-shadow: 0 4px 15px rgba(29, 53, 135, 0.45);
+  box-shadow: 0 4px 15px rgba(21, 128, 61, 0.45);
 }
 
 .sidebar-item.active::before {
@@ -328,15 +328,15 @@
 }
 
 .refer-btn {
-  background: linear-gradient(90deg, #3b5bdb 0%, #4c6ef5 100%);
-  color: #ffffff;
+  background: linear-gradient(90deg, #eab308 0%, #facc15 100%);
+  color: #052e16;
   border: none;
   border-radius: 999px;
   padding: 9px 24px;
   font-size: 13.5px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 4px 14px rgba(59, 91, 219, 0.45);
+  box-shadow: 0 4px 14px rgba(234, 179, 8, 0.4);
   transition: transform 0.15s;
 }
 
@@ -414,7 +414,7 @@
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #2b4499, #4c6ef5);
+  background: linear-gradient(135deg, #15803d, #eab308);
   color: #ffffff;
   font-weight: 700;
   display: flex;
@@ -501,8 +501,9 @@
 }
 
 .course-level-badge {
-  background: #eef2ff;
-  color: #3730a3;
+  background: #fef9c3;
+  color: #713f12;
+  border: 1px solid #fde047;
   font-size: 12px;
   font-weight: 700;
   padding: 4px 11px;
@@ -577,7 +578,7 @@
 
 .progress-fill {
   height: 100%;
-  background: linear-gradient(90deg, #3b5bdb, #4c6ef5);
+  background: linear-gradient(90deg, #15803d, #eab308);
   border-radius: 999px;
 }
 
@@ -603,7 +604,7 @@
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  background: #3b5bdb;
+  background: #15803d;
   color: #ffffff;
 }
 
@@ -623,12 +624,12 @@
   padding: 13px 20px;
   border-radius: 999px;
   border: none;
-  background: linear-gradient(135deg, #1d3587 0%, #3b5bdb 100%);
+  background: linear-gradient(135deg, #15803d 0%, #ca8a04 100%);
   color: #ffffff;
   font-size: 14.5px;
   font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 12px 30px rgba(29, 53, 135, 0.45);
+  box-shadow: 0 12px 30px rgba(21, 128, 61, 0.4);
   z-index: 1000;
   transition: transform 0.2s;
 }
@@ -654,7 +655,7 @@
 }
 
 .chatbot-header {
-  background: linear-gradient(90deg, #131a30 0%, #1d3587 100%);
+  background: linear-gradient(90deg, #0d261a 0%, #15803d 100%);
   color: #ffffff;
   padding: 15px 18px;
   display: flex;
@@ -709,7 +710,7 @@
 
 .chat-bubble.user {
   align-self: flex-end;
-  background: #3b5bdb;
+  background: #15803d;
   color: #ffffff;
   border-bottom-right-radius: 4px;
 }
@@ -733,7 +734,7 @@
 
 .chatbot-input-area button {
   padding: 10px 16px;
-  background: #3b5bdb;
+  background: #15803d;
   color: #ffffff;
   border: none;
   border-radius: 10px;

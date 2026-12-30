@@ -9,6 +9,8 @@ public class CheckoutRequest {
     private Integer pointsToRedeem;
     private String paymentMethod;
     private PaymentDetailsDto paymentDetails;
+    private String idempotencyKey;
+    private Long affiliateClickId;
 
     public Long getStudentId() { return studentId; }
     public void setStudentId(Long studentId) { this.studentId = studentId; }
@@ -22,4 +24,8 @@ public class CheckoutRequest {
     public void setPaymentMethod(String paymentMethod) { this.paymentMethod = paymentMethod; }
     public PaymentDetailsDto getPaymentDetails() { return paymentDetails; }
     public void setPaymentDetails(PaymentDetailsDto paymentDetails) { this.paymentDetails = paymentDetails; }
+    public String getIdempotencyKey() { return idempotencyKey; }
+    public void setIdempotencyKey(String idempotencyKey) { this.idempotencyKey = idempotencyKey; }
+    public Long getAffiliateClickId() { return affiliateClickId; }
+    public void setAffiliateClickId(Long affiliateClickId) { this.affiliateClickId = affiliateClickId; }
 }

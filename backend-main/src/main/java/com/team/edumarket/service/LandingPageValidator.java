@@ -1,13 +1,13 @@
 package com.team.edumarket.service;
 
 import com.team.edumarket.dto.LandingPageRequest;
-import org.springframework.http.HttpStatus;
-import org.springframework.web.server.ResponseStatusException;
-
+import java.net.URI;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Business rules for a landing page. Kept separate so they are easy to read and test.
@@ -22,6 +22,7 @@ public final class LandingPageValidator {
     public static final int MAX_BLOCKS = 50;
 
     private static final Pattern SLUG = Pattern.compile("^[a-z0-9]+(-[a-z0-9]+)*$");
+    private static final Set<String> URL_PROP_KEYS = Set.of("url", "buttonLink", "link", "href");
 
     private LandingPageValidator() {
     }
@@ -51,6 +52,29 @@ public final class LandingPageValidator {
         validateBlocks(request.blocks());
     }
 
+    public static boolean isSafeUrl(String rawUrl) {
+        if (rawUrl == null || rawUrl.isBlank()) {
+            return true;
+        }
+        String value = rawUrl.trim();
+        // Explicitly block protocol-relative URLs (e.g. //evil.example/phish)
+        if (value.startsWith("//") || value.startsWith("\\")) {
+            return false;
+        }
+        if (value.startsWith("#") || value.startsWith("/")) {
+            return true;
+        }
+        try {
+            URI uri = URI.create(value);
+            String scheme = uri.getScheme();
+            return ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
+                    && uri.getHost() != null
+                    && !uri.getHost().isBlank();
+        } catch (Exception ex) {
+            return false;
+        }
+    }
+
     private static void validateBlocks(List<Map<String, Object>> blocks) {
         if (blocks == null) {
             throw bad("Blocks are required (an empty list is fine)");
@@ -67,9 +91,20 @@ public final class LandingPageValidator {
             if (!(type instanceof String) || !ALLOWED_BLOCK_TYPES.contains(type)) {
                 throw bad("Block " + (i + 1) + " has an unknown type: " + type);
             }
-            Object props = block.get("props");
-            if (props != null && !(props instanceof Map)) {
-                throw bad("Block " + (i + 1) + " has invalid settings");
+            Object propsObj = block.get("props");
+            if (propsObj != null) {
+                if (!(propsObj instanceof Map<?, ?> props)) {
+                    throw bad("Block " + (i + 1) + " has invalid settings");
+                }
+                for (String key : URL_PROP_KEYS) {
+                    Object rawVal = props.get(key);
+                    if (rawVal != null) {
+                        if (!(rawVal instanceof String strVal) || !isSafeUrl(strVal)) {
+                            throw bad("Block " + (i + 1) + " contains an unsafe or invalid URL in '" + key
+                                    + "'. Only http(s)://, single-slash /paths, or #anchors are allowed.");
+                        }
+                    }
+                }
             }
         }
     }

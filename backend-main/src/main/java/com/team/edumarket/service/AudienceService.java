@@ -74,7 +74,8 @@ public class AudienceService {
             WHERE c.course_id = :cid
               AND (
                 EXISTS (SELECT 1 FROM regexp_split_to_table(lower(COALESCE(s.major, '')), '[^[:alnum:]]+') AS w
-                        WHERE length(w) >= 4
+                        WHERE length(w) >= 3
+                          AND w NOT IN ('and', 'the', 'for', 'with', 'from')
                           AND (c.title ILIKE '%' || w || '%' OR c.description ILIKE '%' || w || '%'))
                 OR EXISTS (SELECT 1 FROM enrollments e JOIN courses c2 ON c2.course_id = e.course_id
                            WHERE e.student_id = s.user_id AND c2.instructor_id = c.instructor_id)

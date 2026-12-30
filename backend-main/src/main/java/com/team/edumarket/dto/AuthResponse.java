@@ -9,5 +9,20 @@ public record AuthResponse(
         String email,
         String role,
         String workspacePath,
-        List<String> permissions
-) {}
+        List<String> permissions,
+        String approvalStatus,
+        String accountStatus,
+        String message
+) {
+    public AuthResponse(
+            String token,
+            Long userId,
+            String name,
+            String email,
+            String role,
+            String workspacePath,
+            List<String> permissions
+    ) {
+        this(token, userId, name, email, role, workspacePath, permissions, "APPROVED", "ACTIVE", null);
+    }
+}

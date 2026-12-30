@@ -1,12 +1,15 @@
-﻿import React, { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 import { fetchPublicPage } from "../services/landingPageService";
+import { trackFunnelEvent } from "../services/checkoutService";
 import BlockRenderer from "../components/builder/BlockRenderer";
 import "../styles/builder.css";
 
 /** Public landing page visible at /builder/view/:slug */
 export default function LandingPageViewPage() {
   const { slug } = useParams();
+  const { isAuthenticated, user } = useAuth();
   const [page, setPage]   = useState(null);
   const [error, setError] = useState("");
 
@@ -17,6 +20,9 @@ export default function LandingPageViewPage() {
       .then((data) => {
         setPage(data);
         document.title = `${data.title} — EduMarket`;
+        if (isAuthenticated && user?.role === "STUDENT" && user?.userId && data?.courseId) {
+          trackFunnelEvent(user.userId, data.courseId, "PAGE_VIEW");
+        }
       })
       .catch((e) => {
         setError(
@@ -25,7 +31,7 @@ export default function LandingPageViewPage() {
             : "Could not load this page."
         );
       });
-  }, [slug]);
+  }, [slug, isAuthenticated, user?.role, user?.userId]);
 
   /* ── Navbar shared across states ── */
   const Navbar = () => (

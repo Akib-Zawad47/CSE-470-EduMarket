@@ -7,19 +7,25 @@ import com.team.edumarket.model.CompetitorPrice;
 import com.team.edumarket.model.Course;
 import com.team.edumarket.repository.CompetitorPriceRepository;
 import com.team.edumarket.repository.CourseRepository;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.net.URI;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class CompetitorBenchmarkService {
 
     private static final BigDecimal COMPETITIVE_BAND_PERCENT = new BigDecimal("5.00");
     private static final BigDecimal ONE_HUNDRED = new BigDecimal("100");
+    private static final BigDecimal MAX_COMPETITOR_PRICE = new BigDecimal("10000000.00");
 
     private final CompetitorPriceRepository competitorPriceRepository;
     private final CourseRepository courseRepository;
@@ -30,39 +36,77 @@ public class CompetitorBenchmarkService {
         this.courseRepository = courseRepository;
     }
 
+    /**
+     * Fetches all courses and competitor prices in 2 queries total (no N+1 per course).
+     */
+    @Transactional(readOnly = true)
     public List<CompetitorBenchmarkReport> getAllBenchmarks() {
-        return courseRepository.findAll()
-                .stream()
-                .map(this::buildReportForCourse)
+        List<Course> courses = courseRepository.findAll();
+        return buildReportsBatched(courses);
+    }
+
+    /**
+     * Instructor-scoped benchmark list (only courses owned by the signed-in instructor, no N+1).
+     */
+    @Transactional(readOnly = true)
+    public List<CompetitorBenchmarkReport> getBenchmarksForInstructor(Long instructorId) {
+        List<Course> ownedCourses = courseRepository.findAll().stream()
+                .filter(c -> instructorId != null && instructorId.equals(c.getInstructorId()))
                 .toList();
+        return buildReportsBatched(ownedCourses);
     }
 
     public CompetitorBenchmarkReport getBenchmarkForCourse(Long courseId) {
+        return getBenchmarkForCourse(courseId, null);
+    }
+
+    @Transactional(readOnly = true)
+    public CompetitorBenchmarkReport getBenchmarkForCourse(Long courseId, Long requiredInstructorId) {
         Course course = courseRepository.findById(courseId)
                 .orElseThrow(() -> new IllegalArgumentException("Course not found"));
-        return buildReportForCourse(course);
+        enforceOwnerIfInstructor(course, requiredInstructorId);
+        List<CompetitorPrice> records =
+                competitorPriceRepository.findByCourseIdOrderByCompetitorPriceAsc(course.getCourseId());
+        return buildReportForCourse(course, records);
     }
 
     @Transactional
     public CompetitorPrice addCompetitorPrice(AddCompetitorPriceRequest request) {
-        if (request.getCourseId() == null || !courseRepository.existsById(request.getCourseId())) {
+        return addCompetitorPrice(request, null);
+    }
+
+    @Transactional
+    public CompetitorPrice addCompetitorPrice(AddCompetitorPriceRequest request, Long requiredInstructorId) {
+        if (request == null || request.getCourseId() == null) {
             throw new IllegalArgumentException("Valid courseId is required");
         }
+        Course course = courseRepository.findById(request.getCourseId())
+                .orElseThrow(() -> new IllegalArgumentException("Course not found: " + request.getCourseId()));
+        enforceOwnerIfInstructor(course, requiredInstructorId);
+
         if (request.getCompetitorName() == null || request.getCompetitorName().isBlank()) {
             throw new IllegalArgumentException("Competitor name is required");
         }
-        if (request.getCompetitorPrice() == null || request.getCompetitorPrice().compareTo(BigDecimal.ZERO) < 0) {
-            throw new IllegalArgumentException("Competitor price must be 0 or greater");
+        String name = request.getCompetitorName().trim();
+        if (name.length() > 120) {
+            throw new IllegalArgumentException("Competitor name must be 120 characters or fewer");
+        }
+        if (request.getCompetitorPrice() == null
+                || request.getCompetitorPrice().compareTo(BigDecimal.ZERO) < 0
+                || request.getCompetitorPrice().compareTo(MAX_COMPETITOR_PRICE) > 0) {
+            throw new IllegalArgumentException("Competitor price must be between 0 and 10,000,000");
         }
 
         String url = request.getCompetitionUrl() == null ? "" : request.getCompetitionUrl().trim();
-        if (!url.isEmpty() && !url.matches("(?i)^https?://\\S+$")) {
-            throw new IllegalArgumentException("Competition URL must start with http:// or https://");
+        if (!url.isEmpty()) {
+            if (url.length() > 500 || url.startsWith("//") || !isValidHttpUrl(url)) {
+                throw new IllegalArgumentException("Competition URL must be a valid http:// or https:// URL");
+            }
         }
 
         CompetitorPrice entry = new CompetitorPrice();
         entry.setCourseId(request.getCourseId());
-        entry.setCompetitorName(request.getCompetitorName().trim());
+        entry.setCompetitorName(name);
         entry.setCompetitorPrice(request.getCompetitorPrice().setScale(2, RoundingMode.HALF_UP));
         entry.setCompetitionUrl(url.isEmpty() ? null : url);
         return competitorPriceRepository.save(entry);
@@ -70,16 +114,59 @@ public class CompetitorBenchmarkService {
 
     @Transactional
     public void deleteCompetitorPrice(Long recordId) {
-        if (!competitorPriceRepository.existsById(recordId)) {
-            throw new IllegalArgumentException("Competitor price record not found");
+        deleteCompetitorPrice(recordId, null);
+    }
+
+    @Transactional
+    public void deleteCompetitorPrice(Long recordId, Long requiredInstructorId) {
+        CompetitorPrice existing = competitorPriceRepository.findById(recordId)
+                .orElseThrow(() -> new IllegalArgumentException("Competitor price record not found"));
+        if (requiredInstructorId != null) {
+            Course course = courseRepository.findById(existing.getCourseId())
+                    .orElseThrow(() -> new IllegalArgumentException("Course not found"));
+            enforceOwnerIfInstructor(course, requiredInstructorId);
         }
         competitorPriceRepository.deleteById(recordId);
     }
 
-    private CompetitorBenchmarkReport buildReportForCourse(Course course) {
+    private void enforceOwnerIfInstructor(Course course, Long requiredInstructorId) {
+        if (requiredInstructorId != null && !requiredInstructorId.equals(course.getInstructorId())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Instructors may only view or manage competitor benchmarks for their own courses.");
+        }
+    }
+
+    private boolean isValidHttpUrl(String rawUrl) {
+        try {
+            URI uri = URI.create(rawUrl);
+            String scheme = uri.getScheme();
+            return ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))
+                    && uri.getHost() != null
+                    && !uri.getHost().isBlank();
+        } catch (Exception ex) {
+            return false;
+        }
+    }
+
+    private List<CompetitorBenchmarkReport> buildReportsBatched(List<Course> courses) {
+        if (courses.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, List<CompetitorPrice>> byCourse = competitorPriceRepository.findAll().stream()
+                .collect(Collectors.groupingBy(CompetitorPrice::getCourseId));
+
+        return courses.stream()
+                .map(course -> {
+                    List<CompetitorPrice> records = byCourse.getOrDefault(course.getCourseId(), List.of()).stream()
+                            .sorted(Comparator.comparing(CompetitorPrice::getCompetitorPrice))
+                            .toList();
+                    return buildReportForCourse(course, records);
+                })
+                .toList();
+    }
+
+    private CompetitorBenchmarkReport buildReportForCourse(Course course, List<CompetitorPrice> records) {
         BigDecimal eduPrice = course.getPrice().setScale(2, RoundingMode.HALF_UP);
-        List<CompetitorPrice> records =
-                competitorPriceRepository.findByCourseIdOrderByCompetitorPriceAsc(course.getCourseId());
 
         if (records.isEmpty()) {
             return new CompetitorBenchmarkReport(
@@ -140,15 +227,15 @@ public class CompetitorBenchmarkService {
         if (pctFromAvg.compareTo(COMPETITIVE_BAND_PERCENT.negate()) < 0) {
             position = "CHEAPER";
             recommendation = "EduMarket is " + pctFromAvg.abs() + "% cheaper than the market average ("
-                    + avg + "). Strong value advantage; consider targeted promotions or raising price slightly.";
+                    + avg + " BDT). Strong value advantage; consider targeted promotions or raising price slightly.";
         } else if (pctFromAvg.compareTo(COMPETITIVE_BAND_PERCENT) > 0) {
             position = "EXPENSIVE";
             recommendation = "EduMarket is " + pctFromAvg + "% above the market average ("
-                    + avg + "). Consider early-bird or bundle discounts to stay competitive.";
+                    + avg + " BDT). Consider early-bird or bundle discounts to stay competitive.";
         } else {
             position = "COMPETITIVE";
             recommendation = "EduMarket is aligned within +/-5% of the market average ("
-                    + avg + "). Maintain current pricing and highlight unique course features.";
+                    + avg + " BDT). Maintain current pricing and highlight unique course features.";
         }
 
         return new CompetitorBenchmarkReport(

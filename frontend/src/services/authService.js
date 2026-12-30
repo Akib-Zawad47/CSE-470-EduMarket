@@ -1,6 +1,5 @@
-import { API_BASE_URL } from "./apiClient";
+import { request } from "./apiClient";
 
-const API_BASE = `${API_BASE_URL}/api`;
 const TOKEN_KEY = "edumarket_auth_token";
 
 export function getStoredToken() {
@@ -15,44 +14,59 @@ export function setStoredToken(token) {
   }
 }
 
-async function parseJson(res) {
-  if (!res.ok) {
-    let msg = `Request failed (${res.status})`;
-    try {
-      const body = await res.json();
-      if (body.message || body.error) msg = body.message || body.error;
-    } catch {
-      // ignore non-JSON
-    }
-    throw new Error(msg);
+export function getDefaultRouteForRole(role) {
+  switch (String(role || "").toUpperCase()) {
+    case "ADMIN":
+      return "/admin";
+    case "INSTRUCTOR":
+      return "/analytics";
+    case "AFFILIATE":
+      return "/affiliates";
+    case "STUDENT":
+      return "/student-portal";
+    default:
+      return "/";
   }
-  return res.json();
 }
 
 export function registerUser(payload) {
-  return fetch(`${API_BASE}/auth/register`, {
+  return request("/api/auth/register", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
-  }).then(parseJson);
+  });
 }
 
 export function loginUser(payload) {
-  return fetch(`${API_BASE}/auth/login`, {
+  return request("/api/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
-  }).then(parseJson);
+  });
+}
+
+export function adminLoginUser(payload) {
+  return request("/api/auth/admin/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function logoutUser(token) {
+  const headers = token ? { Authorization: `Bearer ${token}` } : {};
+  return request("/api/auth/logout", {
+    method: "POST",
+    headers,
+  });
 }
 
 export function fetchCurrentUser(token) {
-  return fetch(`${API_BASE}/auth/me`, {
-    headers: { Authorization: `Bearer ${token}` },
-  }).then(parseJson);
+  const headers = token ? { Authorization: `Bearer ${token}` } : {};
+  return request("/api/auth/me", { headers });
 }
 
 export function fetchRoleWorkspace(roleSegment, ownerUserId, token) {
-  return fetch(`${API_BASE}/workspaces/${roleSegment}/${ownerUserId}/overview`, {
-    headers: { Authorization: `Bearer ${token}` },
-  }).then(parseJson);
+  const headers = token ? { Authorization: `Bearer ${token}` } : {};
+  return request(`/api/workspaces/${roleSegment}/${ownerUserId}/overview`, { headers });
 }

@@ -1,20 +1,14 @@
 import { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { getDefaultRouteForRole } from '../services/authService';
 import '../styles/corePages.css';
-
-const DEMO_ACCOUNTS = [
-  { role: 'ADMIN', label: 'Admin', email: 'admin@edumarket.test', password: 'EduMarket123!' },
-  { role: 'INSTRUCTOR', label: 'Instructor', email: 'rahim@edumarket.test', password: 'EduMarket123!' },
-  { role: 'STUDENT', label: 'Student', email: 'tanvir@edumarket.test', password: 'EduMarket123!' },
-  { role: 'AFFILIATE', label: 'Affiliate', email: 'kabir@edumarket.test', password: 'EduMarket123!' },
-];
 
 export default function LoginPage() {
   const { user, isAuthenticated, login, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const redirectTo = location.state?.from || '/workspace';
+  const requestedFrom = location.state?.from;
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -26,8 +20,16 @@ export default function LoginPage() {
     setError('');
     setSubmitting(true);
     try {
-      await login(email.trim(), password);
-      navigate(redirectTo, { replace: true });
+      const authData = await login(email.trim(), password);
+      const fallbackRoute = getDefaultRouteForRole(authData?.role);
+      const target =
+        requestedFrom &&
+        requestedFrom !== '/login' &&
+        requestedFrom !== '/register' &&
+        requestedFrom !== '/admin/login'
+          ? requestedFrom
+          : fallbackRoute;
+      navigate(target, { replace: true });
     } catch (err) {
       setError(err.message || 'Invalid email or password.');
     } finally {
@@ -35,13 +37,8 @@ export default function LoginPage() {
     }
   }
 
-  function fillDemo(account) {
-    setEmail(account.email);
-    setPassword(account.password);
-    setError('');
-  }
-
   if (isAuthenticated && user) {
+    const defaultRoute = getDefaultRouteForRole(user.role);
     return (
       <div className="em-auth-page">
         <div className="em-auth-shell-single">
@@ -52,8 +49,8 @@ export default function LoginPage() {
               Signed in as <strong>{user.name}</strong> ({user.role}) — {user.email}.
             </p>
             <div className="em-auth-actions">
-              <Link to="/workspace" className="em-btn-primary">
-                Open Workspace
+              <Link to={defaultRoute} className="em-btn-primary">
+                Open Dashboard
               </Link>
               <Link to="/profile" className="em-btn-secondary">
                 My Profile
@@ -70,12 +67,12 @@ export default function LoginPage() {
 
   return (
     <div className="em-auth-page">
-      <div className="em-auth-shell">
+      <div className="em-auth-shell-single">
         <section className="em-auth-card">
           <span className="em-auth-eyebrow">EduMarket Account</span>
           <h1>Sign In</h1>
           <p className="em-auth-subtitle">
-            Access your role-isolated workspace, courses, messages, and growth tools.
+            Sign in with your approved EduMarket account to access your role-scoped workspace.
           </p>
 
           {error && <div className="em-alert-error">{error}</div>}
@@ -115,28 +112,27 @@ export default function LoginPage() {
           <p className="em-auth-footer-text">
             Don&apos;t have an account? <Link to="/register">Create an account</Link>
           </p>
-        </section>
 
-        <aside className="em-demo-panel">
-          <h2>Demo Accounts</h2>
-          <p>
-            Click any seeded account from <code>database/data.sql</code> to auto-fill credentials for quick testing and live demos.
-          </p>
-          <div className="em-demo-grid">
-            {DEMO_ACCOUNTS.map((acct) => (
-              <button
-                key={acct.email}
-                type="button"
-                className="em-demo-btn"
-                onClick={() => fillDemo(acct)}
-              >
-                <span className="em-demo-role">{acct.label}</span>
-                <span className="em-demo-email">{acct.email}</span>
-                <span className="em-demo-creds">password: {acct.password}</span>
-              </button>
-            ))}
+          <div
+            style={{
+              marginTop: '20px',
+              paddingTop: '16px',
+              borderTop: '1px solid #e2e8f0',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px',
+              flexWrap: 'wrap',
+            }}
+          >
+            <span style={{ fontSize: '13px', color: '#64748b' }}>
+              Platform administrator?
+            </span>
+            <Link to="/admin/login" className="em-btn-secondary">
+              Admin Login &rarr;
+            </Link>
           </div>
-        </aside>
+        </section>
       </div>
     </div>
   );

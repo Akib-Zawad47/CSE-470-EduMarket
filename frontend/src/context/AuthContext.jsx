@@ -1,13 +1,20 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import {
+  adminLoginUser,
   fetchCurrentUser,
   getStoredToken,
   loginUser,
+  logoutUser,
   registerUser,
   setStoredToken,
 } from "../services/authService";
 
 const AuthContext = createContext(null);
+
+function clearLegacyStorage() {
+  localStorage.removeItem("edumarket_student");
+  localStorage.removeItem("edumarket_student_user");
+}
 
 export function AuthProvider({ children }) {
   const [token, setToken] = useState(() => getStoredToken());
@@ -15,23 +22,39 @@ export function AuthProvider({ children }) {
   const [loading, setLoading] = useState(() => Boolean(getStoredToken()));
 
   const applyAuthSession = useCallback((authPayload) => {
-    setStoredToken(authPayload.token);
-    setToken(authPayload.token);
-    setUser({
-      userId: authPayload.userId,
-      name: authPayload.name,
-      email: authPayload.email,
-      role: authPayload.role,
-      workspacePath: authPayload.workspacePath,
-      permissions: authPayload.permissions || [],
-    });
+    clearLegacyStorage();
+    if (authPayload?.token) {
+      setStoredToken(authPayload.token);
+      setToken(authPayload.token);
+      setUser({
+        userId: authPayload.userId,
+        name: authPayload.name,
+        email: authPayload.email,
+        role: authPayload.role,
+        workspacePath: authPayload.workspacePath,
+        permissions: authPayload.permissions || [],
+      });
+    }
   }, []);
 
-  const logout = useCallback(() => {
+  const clearLocalSession = useCallback(() => {
     setStoredToken("");
+    clearLegacyStorage();
     setToken("");
     setUser(null);
   }, []);
+
+  const logout = useCallback(async () => {
+    const activeToken = getStoredToken();
+    clearLocalSession();
+    if (activeToken) {
+      try {
+        await logoutUser(activeToken);
+      } catch {
+        // Token already cleared locally; ignore network/expiry errors on logout
+      }
+    }
+  }, [clearLocalSession]);
 
   useEffect(() => {
     let active = true;
@@ -45,7 +68,7 @@ export function AuthProvider({ children }) {
         if (active) setUser(profile);
       })
       .catch(() => {
-        if (active) logout();
+        if (active) clearLocalSession();
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -54,10 +77,19 @@ export function AuthProvider({ children }) {
     return () => {
       active = false;
     };
-  }, [token, logout]);
+  }, [token, clearLocalSession]);
 
   async function login(email, password) {
     const data = await loginUser({ email, password });
+    applyAuthSession(data);
+    return data;
+  }
+
+  async function adminLogin(email, password) {
+    const data = await adminLoginUser({ email, password });
+    if (String(data?.role || "").toUpperCase() !== "ADMIN") {
+      throw new Error("Administrator privileges are required to sign in here.");
+    }
     applyAuthSession(data);
     return data;
   }
@@ -80,6 +112,7 @@ export function AuthProvider({ children }) {
         loading,
         isAuthenticated: Boolean(user && token),
         login,
+        adminLogin,
         register,
         logout,
         hasPermission,

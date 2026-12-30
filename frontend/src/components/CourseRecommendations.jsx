@@ -1,28 +1,40 @@
 import React, { useEffect, useState } from 'react';
-import { API_BASE_URL } from '../services/apiClient';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+import { request } from '../services/apiClient';
 import '../styles/recommendations.css';
 
-export default function CourseRecommendations({ studentId = 1 }) {
+export default function CourseRecommendations({ studentId: propStudentId }) {
+  const { user } = useAuth();
+  const studentId = propStudentId || user?.userId;
+
   const [recommendations, setRecommendations] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   useEffect(() => {
+    if (!studentId) {
+      setLoading(false);
+      return;
+    }
+    let active = true;
     setLoading(true);
-    fetch(`${API_BASE_URL}/api/recommendations/student/${studentId}`)
-      .then((res) => {
-        if (!res.ok) throw new Error('Failed to fetch recommendations');
-        return res.json();
-      })
+    request(`/api/recommendations/student/${encodeURIComponent(studentId)}`)
       .then((data) => {
-        setRecommendations(data);
+        if (!active) return;
+        setRecommendations(data || []);
         setError(null);
-        setLoading(false);
       })
       .catch((err) => {
-        setError(err.message);
-        setLoading(false);
+        if (!active) return;
+        setError(err.message || 'Failed to fetch recommendations');
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
+    return () => {
+      active = false;
+    };
   }, [studentId]);
 
   if (loading) {
@@ -76,11 +88,11 @@ export default function CourseRecommendations({ studentId = 1 }) {
               </div>
               <div className="rec-card-footer">
                 <span className="rec-price">
-                  {rec.course?.price ? `$${rec.course.price}` : 'Recommended'}
+                  {rec.course?.price ? `৳${Number(rec.course.price).toFixed(2)}` : 'Recommended'}
                 </span>
-                <button type="button" className="rec-btn-primary">
+                <Link to="/checkout" className="rec-btn-primary">
                   Enroll Now
-                </button>
+                </Link>
               </div>
             </div>
           ))}

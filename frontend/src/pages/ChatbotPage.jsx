@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { API_BASE_URL } from '../services/apiClient';
+import { API_BASE_URL, request } from '../services/apiClient';
 import '../styles/corePages.css';
 
 const SESSION_KEY = 'edumarket_chat_session_id';
@@ -42,7 +42,7 @@ export default function ChatbotPage() {
     setSending(true);
 
     try {
-      const res = await fetch(`${API_BASE_URL}/api/chatbot/ask`, {
+      const data = await request('/api/chatbot/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -51,10 +51,6 @@ export default function ChatbotPage() {
           message: text,
         }),
       });
-      if (!res.ok) {
-        throw new Error(`Request failed (${res.status})`);
-      }
-      const data = await res.json();
       if (data.sessionId) {
         setSessionId(data.sessionId);
         localStorage.setItem(SESSION_KEY, String(data.sessionId));

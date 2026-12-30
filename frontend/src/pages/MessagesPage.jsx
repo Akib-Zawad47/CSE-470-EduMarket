@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useAuth } from "../context/AuthContext";
 import {
   createOrGetThread,
   getContacts,
@@ -20,8 +21,10 @@ function formatTimestamp(isoString) {
   });
 }
 
-export default function MessagesPage({ currentUserId: initialUserId = 1 }) {
-  const [activeUserId, setActiveUserId] = useState(initialUserId);
+export default function MessagesPage() {
+  const { user } = useAuth();
+  const activeUserId = user?.userId;
+
   const [threads, setThreads] = useState([]);
   const [contacts, setContacts] = useState([]);
   const [selectedThreadId, setSelectedThreadId] = useState(null);
@@ -38,13 +41,13 @@ export default function MessagesPage({ currentUserId: initialUserId = 1 }) {
 
   const messagesEndRef = useRef(null);
 
-  const loadInboxData = useCallback(async (userId, silent = false) => {
-    if (!userId) return;
+  const loadInboxData = useCallback(async (silent = false) => {
+    if (!activeUserId) return;
     if (!silent) setLoadingThreads(true);
     try {
       const [threadList, contactList] = await Promise.all([
-        getThreads(userId),
-        getContacts(userId).catch(() => []),
+        getThreads(),
+        getContacts().catch(() => []),
       ]);
       setThreads(threadList);
       setContacts(contactList);
@@ -58,16 +61,16 @@ export default function MessagesPage({ currentUserId: initialUserId = 1 }) {
     } finally {
       if (!silent) setLoadingThreads(false);
     }
-  }, []);
+  }, [activeUserId]);
 
-  const loadMessages = useCallback(async (threadId, userId, silent = false) => {
-    if (!threadId || !userId) {
+  const loadMessages = useCallback(async (threadId, silent = false) => {
+    if (!threadId || !activeUserId) {
       setMessages([]);
       return;
     }
     if (!silent) setLoadingMessages(true);
     try {
-      const list = await getThreadMessages(threadId, userId, true);
+      const list = await getThreadMessages(threadId, true);
       setMessages(list);
       setError("");
     } catch (err) {
@@ -75,23 +78,22 @@ export default function MessagesPage({ currentUserId: initialUserId = 1 }) {
     } finally {
       if (!silent) setLoadingMessages(false);
     }
-  }, []);
+  }, [activeUserId]);
 
   useEffect(() => {
-    loadInboxData(activeUserId);
-  }, [activeUserId, loadInboxData]);
+    loadInboxData();
+  }, [loadInboxData]);
 
   useEffect(() => {
-    loadMessages(selectedThreadId, activeUserId);
-  }, [selectedThreadId, activeUserId, loadMessages]);
+    loadMessages(selectedThreadId);
+  }, [selectedThreadId, loadMessages]);
 
-  // Poll every 4s for near-real-time updates
   useEffect(() => {
     if (!activeUserId) return;
     const interval = setInterval(() => {
-      loadInboxData(activeUserId, true);
+      loadInboxData(true);
       if (selectedThreadId) {
-        loadMessages(selectedThreadId, activeUserId, true);
+        loadMessages(selectedThreadId, true);
       }
     }, 4000);
     return () => clearInterval(interval);
@@ -103,20 +105,19 @@ export default function MessagesPage({ currentUserId: initialUserId = 1 }) {
 
   async function handleStartThread(e) {
     e.preventDefault();
-    if (!newRecipientId) return;
+    if (!newRecipientId || !activeUserId) return;
     setSending(true);
     setError("");
     try {
       const created = await createOrGetThread({
-        startedByUserId: Number(activeUserId),
         recipientUserId: Number(newRecipientId),
         initialMessage: initialNote.trim() || null,
       });
       setInitialNote("");
       setNewRecipientId("");
-      await loadInboxData(activeUserId, true);
+      await loadInboxData(true);
       setSelectedThreadId(created.threadId);
-      await loadMessages(created.threadId, activeUserId, true);
+      await loadMessages(created.threadId, true);
     } catch (err) {
       setError(err.message || "Could not start conversation.");
     } finally {
@@ -126,17 +127,16 @@ export default function MessagesPage({ currentUserId: initialUserId = 1 }) {
 
   async function handleSendMessage(e) {
     e.preventDefault();
-    if (!selectedThreadId || !draft.trim() || sending) return;
+    if (!selectedThreadId || !draft.trim() || sending || !activeUserId) return;
     setSending(true);
     setError("");
     try {
       const createdMsg = await sendMessage(selectedThreadId, {
-        senderId: Number(activeUserId),
         content: draft.trim(),
       });
       setDraft("");
       setMessages((prev) => [...prev, createdMsg]);
-      await loadInboxData(activeUserId, true);
+      await loadInboxData(true);
     } catch (err) {
       setError(err.message || "Failed to send message.");
     } finally {
@@ -158,18 +158,12 @@ export default function MessagesPage({ currentUserId: initialUserId = 1 }) {
       <header className="dm-header">
         <div>
           <h2>Direct Messages</h2>
-          <p className="dm-subtitle">Communicate directly with students and instructors</p>
+          <p className="dm-subtitle">
+            Signed in as <strong>{user?.name}</strong> ({user?.role})
+          </p>
         </div>
         <div className="dm-user-bar">
-          <label htmlFor="dm-user-id">Active User ID:</label>
-          <input
-            id="dm-user-id"
-            type="number"
-            min="1"
-            value={activeUserId}
-            onChange={(e) => setActiveUserId(Number(e.target.value) || 1)}
-          />
-          <button type="button" onClick={() => loadInboxData(activeUserId)}>
+          <button type="button" onClick={() => loadInboxData()}>
             Refresh
           </button>
         </div>

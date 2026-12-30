@@ -1,7 +1,7 @@
 import React from "react";
 import RatingStars from "./RatingStars";
 
-export default function CourseCard({ course, onSelectCourse }) {
+export default function CourseCard({ course, onSelectCourse, canEnroll = true }) {
   // Determine badge color theme by difficulty level
   const levelKey = (course.level || "").toLowerCase();
   let levelClass = "badge-neutral";
@@ -15,11 +15,11 @@ export default function CourseCard({ course, onSelectCourse }) {
 
   // Generate deterministic gradient accent from title
   const gradients = [
-    "linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)",
-    "linear-gradient(135deg, #0ea5e9 0%, #2563eb 100%)",
-    "linear-gradient(135deg, #059669 0%, #0d9488 100%)",
-    "linear-gradient(135deg, #d97706 0%, #ea580c 100%)",
-    "linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%)",
+    "linear-gradient(135deg, #15803d 0%, #eab308 100%)",
+    "linear-gradient(135deg, #166534 0%, #22c55e 100%)",
+    "linear-gradient(135deg, #047857 0%, #84cc16 100%)",
+    "linear-gradient(135deg, #ca8a04 0%, #facc15 100%)",
+    "linear-gradient(135deg, #14532d 0%, #65a30d 100%)",
   ];
   const charSum = (course.title || "").split("").reduce((acc, c) => acc + c.charCodeAt(0), 0);
   const headerGradient = gradients[charSum % gradients.length];
@@ -62,16 +62,18 @@ export default function CourseCard({ course, onSelectCourse }) {
             <span className="course-price">৳{Number(course.price || 0).toLocaleString()}</span>
           </div>
 
-          <button
-            type="button"
-            className="btn-course-action"
-            onClick={() => onSelectCourse && onSelectCourse(course)}
-          >
-            <span>Enroll Now</span>
-            <svg className="icon-arrow" viewBox="0 0 20 20" fill="currentColor">
-              <path fillRule="evenodd" d="M10.293 3.293a1 1 0 011.414 0l6 6a1 1 0 010 1.414l-6 6a1 1 0 01-1.414-1.414L14.586 11H3a1 1 0 110-2h11.586l-4.293-4.293a1 1 0 010-1.414z" clipRule="evenodd" />
-            </svg>
-          </button>
+          {canEnroll && onSelectCourse && (
+            <button
+              type="button"
+              className="btn-course-action"
+              onClick={() => onSelectCourse(course)}
+            >
+              <span>Enroll Now</span>
+              <svg className="icon-arrow" viewBox="0 0 20 20" fill="currentColor">
+                <path fillRule="evenodd" d="M10.293 3.293a1 1 0 011.414 0l6 6a1 1 0 010 1.414l-6 6a1 1 0 01-1.414-1.414L14.586 11H3a1 1 0 110-2h11.586l-4.293-4.293a1 1 0 010-1.414z" clipRule="evenodd" />
+              </svg>
+            </button>
+          )}
         </div>
       </div>
     </article>

@@ -2,14 +2,15 @@ package com.team.edumarket.repository;
 
 import com.team.edumarket.dto.CourseCatalogDto;
 import com.team.edumarket.model.Course;
+import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
-import java.util.List;
-
 @Repository
 public interface CourseRepository extends JpaRepository<Course, Long> {
+
+    List<Course> findByInstructorIdOrderByCreatedAtDesc(Long instructorId);
 
     @Query(value = """
             SELECT c.course_id AS courseId,
@@ -33,6 +34,9 @@ public interface CourseRepository extends JpaRepository<Course, Long> {
                 ORDER BY p.discount_value DESC
                 LIMIT 1
             ) eb ON TRUE
+            WHERE c.approval_status = 'APPROVED'
+              AND c.is_active = TRUE
+              AND c.deleted_at IS NULL
             ORDER BY c.course_id ASC
             """, nativeQuery = true)
     List<CourseCatalogDto> findAllCatalogCourses();

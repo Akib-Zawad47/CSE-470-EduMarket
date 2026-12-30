@@ -1,7 +1,7 @@
 /* ==========================================================================
    EduMarket Unified Theme Overrides
    Imported after feature stylesheets to synchronize colors, surfaces, radii,
-   typography, spacing, and nested chrome under the Indigo-Slate design system.
+   typography, spacing, and nested chrome under the Yellow & Green design system.
    ========================================================================== */
 
 /* Neutralize conflicting global body rules from portfolio.css / builder.css */
@@ -135,18 +135,21 @@ body {
 }
 
 .em-content .student-layout .sidebar-refer-card {
-  background: linear-gradient(135deg, #0f172a 0%, #312e81 100%);
-  border: 1px solid rgba(99, 102, 241, 0.25);
+  background: linear-gradient(135deg, #0d261a 0%, #166534 100%);
+  border: 1px solid rgba(250, 204, 21, 0.35);
   box-shadow: var(--em-shadow-sm);
 }
 
 .em-content .student-layout .refer-btn {
-  background: var(--em-primary);
+  background: var(--em-accent);
+  color: #052e16;
+  font-weight: 700;
   box-shadow: none;
 }
 
 .em-content .student-layout .refer-btn:hover {
-  background: var(--em-primary-hover);
+  background: var(--em-accent-hover);
+  color: #ffffff;
 }
 
 .em-content .student-layout .sidebar-logout:hover {
@@ -155,11 +158,11 @@ body {
 }
 
 .em-content .student-layout .topbar-avatar {
-  background: linear-gradient(135deg, #4f46e5 0%, #0ea5e9 100%);
+  background: linear-gradient(135deg, #15803d 0%, #eab308 100%);
 }
 
 .em-content .student-layout .progress-fill {
-  background: linear-gradient(90deg, #4f46e5, #6366f1);
+  background: linear-gradient(90deg, #15803d, #eab308);
 }
 
 .em-content .student-layout .wishlist-action-btn,
@@ -174,18 +177,18 @@ body {
 }
 
 .em-content .student-layout .chatbot-fab {
-  background: linear-gradient(135deg, #4f46e5 0%, #0ea5e9 100%);
-  box-shadow: 0 10px 24px rgba(79, 70, 229, 0.35);
+  background: linear-gradient(135deg, #15803d 0%, #ca8a04 100%);
+  box-shadow: 0 10px 24px rgba(21, 128, 61, 0.35);
 }
 
 .em-content .student-layout .chatbot-header {
-  background: linear-gradient(135deg, #0f172a 0%, #312e81 100%);
+  background: linear-gradient(135deg, #0d261a 0%, #166534 100%);
 }
 
 .em-content .auth-page {
   min-height: calc(100svh - var(--em-topbar-height));
-  background: radial-gradient(circle at 18% 20%, rgba(79, 70, 229, 0.1) 0%, transparent 45%),
-    radial-gradient(circle at 82% 80%, rgba(14, 165, 233, 0.08) 0%, transparent 45%),
+  background: radial-gradient(circle at 18% 20%, rgba(21, 128, 61, 0.1) 0%, transparent 45%),
+    radial-gradient(circle at 82% 80%, rgba(234, 179, 8, 0.14) 0%, transparent 45%),
     var(--em-bg);
   font-family: var(--em-font);
 }
@@ -242,7 +245,7 @@ body {
 
 .em-content .auth-submit-btn:hover {
   background: var(--em-primary-hover);
-  box-shadow: 0 6px 16px rgba(79, 70, 229, 0.28);
+  box-shadow: 0 6px 16px rgba(21, 128, 61, 0.28);
 }
 
 .em-content .auth-error {
@@ -268,7 +271,7 @@ body {
   color: var(--em-primary);
 }
 
-/* ---------- Unify primary brand color (#4f46e5 / #4338ca) across features ---------- */
+/* ---------- Unify primary brand color (#15803d / #166534) across features ---------- */
 .em-content .shoily-btn,
 .em-content .rbac-btn-primary,
 .em-content .rbac-tabs button.active,
@@ -342,8 +345,8 @@ body {
 }
 
 .em-content .promo-strip {
-  background: var(--em-primary-soft);
-  border-color: var(--em-primary-border);
+  background: var(--em-accent-soft);
+  border-color: var(--em-accent-border);
 }
 
 .em-content .promo-chip {
@@ -352,7 +355,7 @@ body {
 }
 
 .em-content .promo-chip:hover {
-  background: #e0e7ff;
+  background: #dcfce7;
 }
 
 .em-content .course-card.in-cart {
@@ -361,7 +364,7 @@ body {
 }
 
 .em-content .benchmark-bar-edumarket {
-  background: linear-gradient(90deg, #4f46e5, #6366f1);
+  background: linear-gradient(90deg, #15803d, #22c55e);
 }
 
 /* Focus rings */

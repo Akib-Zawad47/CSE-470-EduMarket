@@ -7,8 +7,6 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
-import java.sql.Date;
-import java.sql.Timestamp;
 import java.util.List;
 import java.util.Optional;
 
@@ -34,8 +32,8 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
         String getPaymentMethod();
         String getPaymentStatus();
         BigDecimal getTotalAmount();
-        Date getIssueDate();
-        Timestamp getTransactionDate();
+        Object getIssueDate();
+        Object getTransactionDate();
     }
 
     @Query(value = """
@@ -49,9 +47,12 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
                    COALESCE(s.major, '') AS studentMajor,
                    COALESCE(s.level, '') AS studentLevel,
                    c.course_id AS courseId,
-                   c.title AS courseTitle,
-                   c.price AS originalPrice,
-                   GREATEST(c.price - inv.total_amount, 0) AS promoDiscount,
+                   COALESCE(inv.course_title, c.title) AS courseTitle,
+                   COALESCE(inv.original_price, c.price) AS originalPrice,
+                   CASE
+                       WHEN inv.original_price IS NOT NULL THEN inv.promo_discount
+                       ELSE GREATEST(c.price - inv.total_amount, 0)
+                   END AS promoDiscount,
                    p.coupon_code AS couponCode,
                    p.type AS promotionType,
                    pay.payment_method AS paymentMethod,
@@ -82,9 +83,12 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
                    COALESCE(s.major, '') AS studentMajor,
                    COALESCE(s.level, '') AS studentLevel,
                    c.course_id AS courseId,
-                   c.title AS courseTitle,
-                   c.price AS originalPrice,
-                   GREATEST(c.price - inv.total_amount, 0) AS promoDiscount,
+                   COALESCE(inv.course_title, c.title) AS courseTitle,
+                   COALESCE(inv.original_price, c.price) AS originalPrice,
+                   CASE
+                       WHEN inv.original_price IS NOT NULL THEN inv.promo_discount
+                       ELSE GREATEST(c.price - inv.total_amount, 0)
+                   END AS promoDiscount,
                    p.coupon_code AS couponCode,
                    p.type AS promotionType,
                    pay.payment_method AS paymentMethod,
@@ -114,9 +118,12 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
                    COALESCE(s.major, '') AS studentMajor,
                    COALESCE(s.level, '') AS studentLevel,
                    c.course_id AS courseId,
-                   c.title AS courseTitle,
-                   c.price AS originalPrice,
-                   GREATEST(c.price - inv.total_amount, 0) AS promoDiscount,
+                   COALESCE(inv.course_title, c.title) AS courseTitle,
+                   COALESCE(inv.original_price, c.price) AS originalPrice,
+                   CASE
+                       WHEN inv.original_price IS NOT NULL THEN inv.promo_discount
+                       ELSE GREATEST(c.price - inv.total_amount, 0)
+                   END AS promoDiscount,
                    p.coupon_code AS couponCode,
                    p.type AS promotionType,
                    pay.payment_method AS paymentMethod,
@@ -136,8 +143,13 @@ public interface InvoiceRepository extends JpaRepository<Invoice, Long> {
             """, nativeQuery = true)
     List<InvoiceDetailProjection> findInvoiceDetailsByIds(@Param("invoiceIds") List<Long> invoiceIds);
 
+    @Query(value = "SELECT CASE WHEN to_regclass('public.invoice_number_seq') IS NOT NULL THEN nextval('invoice_number_seq') ELSE NULL END", nativeQuery = true)
+    Long nextInvoiceSequence();
+
     @Query(value = "SELECT COALESCE(MAX(invoice_id), 0) FROM invoices", nativeQuery = true)
     Long findMaxInvoiceId();
 
     boolean existsByInvoiceNumber(String invoiceNumber);
+
+    Optional<Invoice> findByPaymentId(Long paymentId);
 }

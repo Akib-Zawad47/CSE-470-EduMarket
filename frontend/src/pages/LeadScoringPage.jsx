@@ -1,37 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
 import {
-  createLead,
   getPrioritizedLeads,
   getScoringConfig,
   recalculateAllLeads,
-  recordLeadSignal,
-  updateLeadStage,
   updateScoringConfig,
 } from "../services/leadScoringService";
 import "../styles/leadScoring.css";
 
 const STAGES = ["LEAD", "ATTENDED_DEMO", "ENROLLED", "LOST"];
-const SIGNAL_TYPES = [
-  "PAGE_VIEW",
-  "SEARCH",
-  "INQUIRY",
-  "WEBINAR",
-  "ADD_TO_CART",
-  "CHECKOUT_START",
-  "PURCHASE",
-  "ABANDON",
-];
 
 export default function LeadScoringPage() {
   const [leads, setLeads] = useState([]);
   const [config, setConfig] = useState(null);
   const [stageFilter, setStageFilter] = useState("");
   const [tierFilter, setTierFilter] = useState("");
-
-  const [newName, setNewName] = useState("");
-  const [newEmail, setNewEmail] = useState("");
-  const [newPhone, setNewPhone] = useState("");
-  const [newPageId, setNewPageId] = useState("");
 
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -67,58 +49,6 @@ export default function LeadScoringPage() {
       await loadData();
     } catch (err) {
       setError(err.message || "Recalculation failed.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleCreateLead(e) {
-    e.preventDefault();
-    if (!newName.trim() || !newEmail.trim()) return;
-    setBusy(true);
-    setError("");
-    try {
-      await createLead({
-        name: newName.trim(),
-        email: newEmail.trim(),
-        phone: newPhone.trim() || null,
-        pageId: newPageId ? Number(newPageId) : null,
-        stage: "LEAD",
-      });
-      setNewName("");
-      setNewEmail("");
-      setNewPhone("");
-      setNewPageId("");
-      await loadData();
-    } catch (err) {
-      setError(err.message || "Could not create lead.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleStageChange(leadId, nextStage) {
-    setBusy(true);
-    setError("");
-    try {
-      await updateLeadStage(leadId, nextStage);
-      await loadData();
-    } catch (err) {
-      setError(err.message || "Failed to update lead stage.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleLogSignal(leadId, eventType) {
-    if (!eventType) return;
-    setBusy(true);
-    setError("");
-    try {
-      await recordLeadSignal(leadId, { eventType });
-      await loadData();
-    } catch (err) {
-      setError(err.message || "Failed to log engagement signal.");
     } finally {
       setBusy(false);
     }
@@ -224,42 +154,6 @@ export default function LeadScoringPage() {
       )}
 
       <section className="ls-card">
-        <h3>Capture New Lead</h3>
-        <form className="ls-add-form" onSubmit={handleCreateLead}>
-          <input
-            type="text"
-            placeholder="Full name *"
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            required
-          />
-          <input
-            type="email"
-            placeholder="Email address *"
-            value={newEmail}
-            onChange={(e) => setNewEmail(e.target.value)}
-            required
-          />
-          <input
-            type="text"
-            placeholder="Phone (optional)"
-            value={newPhone}
-            onChange={(e) => setNewPhone(e.target.value)}
-          />
-          <input
-            type="number"
-            min="1"
-            placeholder="Landing Page ID (optional)"
-            value={newPageId}
-            onChange={(e) => setNewPageId(e.target.value)}
-          />
-          <button type="submit" className="ls-btn-primary" disabled={busy}>
-            Add &amp; Score Lead
-          </button>
-        </form>
-      </section>
-
-      <section className="ls-card">
         <div className="ls-toolbar">
           <h3>Prioritized Lead Queue</h3>
           <div className="ls-filters">
@@ -294,8 +188,7 @@ export default function LeadScoringPage() {
                   <th>Priority</th>
                   <th>Score</th>
                   <th>Stage</th>
-                  <th>Engagement Breakdown</th>
-                  <th>Log Signal</th>
+                  <th>Auto-Tracked Engagement Signals</th>
                 </tr>
               </thead>
               <tbody>
@@ -318,17 +211,9 @@ export default function LeadScoringPage() {
                       <strong className="ls-score-num">{lead.score}</strong>
                     </td>
                     <td>
-                      <select
-                        value={lead.stage}
-                        disabled={busy}
-                        onChange={(e) => handleStageChange(lead.leadId, e.target.value)}
-                      >
-                        {STAGES.map((st) => (
-                          <option key={st} value={st}>
-                            {st}
-                          </option>
-                        ))}
-                      </select>
+                      <span className="ls-signal-pill" style={{ fontWeight: 700 }}>
+                        {lead.stage}
+                      </span>
                     </td>
                     <td>
                       {Object.keys(lead.signalCounts || {}).length === 0 ? (
@@ -342,26 +227,6 @@ export default function LeadScoringPage() {
                           ))}
                         </div>
                       )}
-                    </td>
-                    <td>
-                      <select
-                        defaultValue=""
-                        disabled={busy}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          e.target.value = "";
-                          handleLogSignal(lead.leadId, val);
-                        }}
-                      >
-                        <option value="" disabled>
-                          + Add signal...
-                        </option>
-                        {SIGNAL_TYPES.map((sig) => (
-                          <option key={sig} value={sig}>
-                            {sig}
-                          </option>
-                        ))}
-                      </select>
                     </td>
                   </tr>
                 ))}

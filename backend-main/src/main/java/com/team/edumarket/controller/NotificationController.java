@@ -5,12 +5,15 @@ import com.team.edumarket.model.Notification;
 import com.team.edumarket.model.NotificationBroadcast;
 import com.team.edumarket.dto.SegmentRequest;
 import com.team.edumarket.repository.NotificationRepository;
+import com.team.edumarket.security.SecurityUtils;
+import com.team.edumarket.security.TokenService.TokenClaims;
 import com.team.edumarket.service.AudienceService;
 import com.team.edumarket.service.BroadcastService;
 import com.team.edumarket.service.NotificationLookupService;
 import com.team.edumarket.service.SegmentService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -25,7 +28,6 @@ import java.util.NoSuchElementException;
  */
 @RestController
 @RequestMapping("/api/v1/notifications")
-@CrossOrigin(origins = {"http://localhost:5173", "https://edumarket123.vercel.app", "${edumarket.site-url}"})
 public class NotificationController {
 
     private final BroadcastService broadcasts;
@@ -109,22 +111,34 @@ public class NotificationController {
     }
 
     @GetMapping("/inbox/{userId}")
-    public List<Notification> inbox(@PathVariable Long userId) {
+    public List<Notification> inbox(@PathVariable Long userId, Authentication authentication) {
+        TokenClaims claims = SecurityUtils.requireClaims(authentication);
+        SecurityUtils.requireSelfOrAdmin(claims, userId);
         return notifications.findTop50ByUserIdOrderByCreatedAtDesc(userId);
     }
 
     @GetMapping("/inbox/{userId}/unread-count")
-    public Map<String, Long> unreadCount(@PathVariable Long userId) {
+    public Map<String, Long> unreadCount(@PathVariable Long userId, Authentication authentication) {
+        TokenClaims claims = SecurityUtils.requireClaims(authentication);
+        SecurityUtils.requireSelfOrAdmin(claims, userId);
         return Map.of("count", notifications.countByUserIdAndReadFlagFalse(userId));
     }
 
     @PutMapping("/inbox/{userId}/read-all")
-    public Map<String, Integer> markAllRead(@PathVariable Long userId) {
+    public Map<String, Integer> markAllRead(@PathVariable Long userId, Authentication authentication) {
+        TokenClaims claims = SecurityUtils.requireClaims(authentication);
+        SecurityUtils.requireSelfOrAdmin(claims, userId);
         return Map.of("updated", notifications.markAllRead(userId));
     }
 
     @PutMapping("/inbox/{userId}/{notificationId}/read")
-    public Map<String, Integer> markRead(@PathVariable Long userId, @PathVariable Long notificationId) {
+    public Map<String, Integer> markRead(
+            @PathVariable Long userId,
+            @PathVariable Long notificationId,
+            Authentication authentication
+    ) {
+        TokenClaims claims = SecurityUtils.requireClaims(authentication);
+        SecurityUtils.requireSelfOrAdmin(claims, userId);
         int updated = notifications.markRead(notificationId, userId);
         if (updated == 0 && !notifications.existsById(notificationId)) {
             throw new NoSuchElementException("Notification " + notificationId + " not found.");

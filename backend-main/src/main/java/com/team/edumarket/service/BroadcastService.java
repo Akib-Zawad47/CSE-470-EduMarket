@@ -130,16 +130,19 @@ public class BroadcastService {
                 .orElseThrow(() -> new NoSuchElementException("Broadcast " + id + " not found."));
     }
 
-    /** "Send now" for a broadcast that is still waiting for its scheduled time. */
+    /** "Send now" for a broadcast that is still waiting for its scheduled time (atomic status guard). */
     public NotificationBroadcast sendNow(Long id) {
-        NotificationBroadcast b = get(id);
-        if (!NotificationBroadcast.SCHEDULED.equals(b.getStatus())) {
-            throw new IllegalStateException("Only SCHEDULED broadcasts can be sent now (this one is " + b.getStatus() + ").");
+        NotificationBroadcast existing = get(id);
+        int updated = broadcasts.scheduleNowIfScheduled(id, clock.now());
+        if (updated != 1) {
+            String latestStatus = broadcasts.findById(id)
+                    .map(NotificationBroadcast::getStatus)
+                    .orElse(existing.getStatus());
+            throw new IllegalStateException(
+                    "Only SCHEDULED broadcasts can be sent now (this one is " + latestStatus + ").");
         }
-        b.setScheduledAt(clock.now());
-        NotificationBroadcast saved = broadcasts.save(b);
         runDispatchInBackground();
-        return saved;
+        return get(id);
     }
 
     public NotificationBroadcast cancel(Long id) {

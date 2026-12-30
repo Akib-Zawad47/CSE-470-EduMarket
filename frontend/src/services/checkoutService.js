@@ -1,22 +1,6 @@
-import { API_BASE_URL } from './apiClient';
+import { API_BASE_URL, downloadFile, request } from './apiClient';
 
 export const API_ORIGIN = API_BASE_URL;
-const CHECKOUT_BASE = `${API_ORIGIN}/api/v1/checkout`;
-const INVOICES_BASE = `${API_ORIGIN}/api/v1/invoices`;
-
-async function requestJson(url, options = {}) {
-  const response = await fetch(url, options);
-  if (response.status === 204) return null;
-  const data = await response.json().catch(() => null);
-  if (!response.ok) {
-    const message = (data && (data.message || data.error)) || `Request failed (${response.status})`;
-    const error = new Error(message);
-    error.status = response.status;
-    error.response = { status: response.status, data };
-    throw error;
-  }
-  return data;
-}
 
 function buildQuery(params = {}) {
   const qs = new URLSearchParams();
@@ -29,42 +13,51 @@ function buildQuery(params = {}) {
   return str ? `?${str}` : '';
 }
 
-export const fetchCatalog = () => requestJson(`${CHECKOUT_BASE}/catalog`);
+export const fetchCatalog = () => request('/api/v1/checkout/catalog');
 
-export const fetchActivePromotions = () => requestJson(`${CHECKOUT_BASE}/promotions`);
+export const fetchActivePromotions = () => request('/api/v1/checkout/promotions');
 
-export const fetchStudents = () => requestJson(`${CHECKOUT_BASE}/students`);
+export const fetchMyStudentProfile = () => request('/api/v1/checkout/me');
+
+export const fetchStudents = () => request('/api/v1/checkout/students');
 
 export const previewCart = (payload) =>
-  requestJson(`${CHECKOUT_BASE}/preview`, {
+  request('/api/v1/checkout/preview', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
 
-export const fetchGatewayStatus = (params = {}) =>
-  requestJson(`${CHECKOUT_BASE}/gateway/status${buildQuery(params)}`);
+export const fetchGatewayStatus = ({ provider } = {}) =>
+  request(`/api/v1/checkout/gateway/status${buildQuery(provider ? { provider } : {})}`);
 
 export const createPaymentIntent = (payload) =>
-  requestJson(`${CHECKOUT_BASE}/gateway/intent`, {
+  request('/api/v1/checkout/gateway/intent', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
 
 export const processCheckout = (payload) =>
-  requestJson(`${CHECKOUT_BASE}/process`, {
+  request('/api/v1/checkout/process', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+
+export const verifySslCommerzPayment = (payload) =>
+  request('/api/v1/checkout/sslcommerz/verify', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
 
 export const fetchPayments = (studentId) =>
-  requestJson(`${CHECKOUT_BASE}/payments${buildQuery(studentId ? { studentId } : {})}`);
+  request(`/api/v1/checkout/payments${buildQuery(studentId ? { studentId } : {})}`);
 
 export const trackFunnelEvent = async (userId, courseId, eventType) => {
   try {
-    await requestJson(`${CHECKOUT_BASE}/funnel-event`, {
+    await request('/api/v1/checkout/funnel-event', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ userId, courseId, eventType }),
@@ -75,9 +68,17 @@ export const trackFunnelEvent = async (userId, courseId, eventType) => {
 };
 
 export const fetchInvoices = (studentId) =>
-  requestJson(`${INVOICES_BASE}${buildQuery(studentId ? { studentId } : {})}`);
+  request(`/api/v1/invoices${buildQuery(studentId ? { studentId } : {})}`);
 
-export const getInvoicePdfUrl = (invoiceId) => `${INVOICES_BASE}/${invoiceId}/pdf`;
+export const downloadInvoicePdf = (invoiceId, invoiceNumber) => {
+  const safeName = invoiceNumber
+    ? `${String(invoiceNumber).replace(/[^A-Za-z0-9._-]/g, '_')}.pdf`
+    : `invoice_${invoiceId}.pdf`;
+  return downloadFile(`/api/v1/invoices/${encodeURIComponent(invoiceId)}/pdf`, safeName);
+};
 
-export const getBatchReceiptPdfUrl = (invoiceIds) =>
-  `${INVOICES_BASE}/batch/pdf?ids=${invoiceIds.join(',')}`;
+export const downloadBatchReceiptPdf = (invoiceIds) =>
+  downloadFile(
+    `/api/v1/invoices/batch/pdf?ids=${invoiceIds.map((id) => encodeURIComponent(id)).join(',')}`,
+    'EduMarket_Receipt.pdf'
+  );

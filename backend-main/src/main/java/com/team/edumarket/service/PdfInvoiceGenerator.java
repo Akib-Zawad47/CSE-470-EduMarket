@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Generates standards-compliant PDF 1.4 invoice and receipt documents using pure Java
@@ -230,7 +231,7 @@ public class PdfInvoiceGenerator {
     }
 
     private String money(BigDecimal value) {
-        return "$" + nonNull(value).setScale(2, RoundingMode.HALF_UP).toPlainString();
+        return String.format(Locale.US, "BDT %,.2f", nonNull(value).setScale(2, RoundingMode.HALF_UP).doubleValue());
     }
 
     private BigDecimal nonNull(BigDecimal value) {

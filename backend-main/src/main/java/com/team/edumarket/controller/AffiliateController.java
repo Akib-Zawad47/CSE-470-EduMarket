@@ -3,8 +3,11 @@ package com.team.edumarket.controller;
 import com.team.edumarket.dto.AffiliateDashboardResponse;
 import com.team.edumarket.dto.AffiliateSummaryDto;
 import com.team.edumarket.model.AffiliateClick;
+import com.team.edumarket.security.SecurityUtils;
+import com.team.edumarket.security.TokenService.TokenClaims;
 import com.team.edumarket.service.AffiliateTrackingService;
-import org.springframework.web.bind.annotation.CrossOrigin;
+import java.util.List;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -13,11 +16,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
-
 @RestController
 @RequestMapping("/api/affiliates")
-@CrossOrigin(origins = "http://localhost:5173")
 public class AffiliateController {
 
     private final AffiliateTrackingService affiliateTrackingService;
@@ -27,12 +27,24 @@ public class AffiliateController {
     }
 
     @GetMapping
-    public List<AffiliateSummaryDto> listAll() {
-        return affiliateTrackingService.listAllAffiliates();
+    public List<AffiliateSummaryDto> listAll(Authentication authentication) {
+        TokenClaims claims = SecurityUtils.requireClaims(authentication);
+        List<AffiliateSummaryDto> all = affiliateTrackingService.listAllAffiliates();
+        if (SecurityUtils.isAdmin(claims)) {
+            return all;
+        }
+        return all.stream()
+                .filter(aff -> claims.userId().equals(aff.getUserId()))
+                .toList();
     }
 
     @GetMapping("/{affiliateId}/dashboard")
-    public AffiliateDashboardResponse dashboard(@PathVariable Long affiliateId) {
+    public AffiliateDashboardResponse dashboard(
+            @PathVariable Long affiliateId,
+            Authentication authentication
+    ) {
+        TokenClaims claims = SecurityUtils.requireClaims(authentication);
+        SecurityUtils.requireSelfOrAdmin(claims, affiliateId);
         return affiliateTrackingService.getDashboard(affiliateId);
     }
 

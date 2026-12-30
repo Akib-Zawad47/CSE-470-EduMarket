@@ -42,8 +42,10 @@ node_modules/
 .idea/
 .vscode/
 
-# Environment variables
+# Environment variables & local DB dumps
 .env
 .env.*
 !.env.example
 application-local.properties
+*.dump
+*.sql.bak

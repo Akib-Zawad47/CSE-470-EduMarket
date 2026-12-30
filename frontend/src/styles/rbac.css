@@ -69,9 +69,9 @@
 }
 
 .rbac-tabs button.active {
-  background: #2563eb;
+  background: #15803d;
   color: #ffffff;
-  border-color: #2563eb;
+  border-color: #15803d;
 }
 
 .rbac-form {
@@ -101,7 +101,7 @@
   padding: 10px 14px;
   border: none;
   border-radius: 8px;
-  background: #2563eb;
+  background: #15803d;
   color: #ffffff;
   font-weight: 600;
   cursor: pointer;
@@ -153,9 +153,9 @@
 }
 
 .rbac-role-btn.selected {
-  border-color: #2563eb;
-  background: #eff6ff;
-  color: #1d4ed8;
+  border-color: #15803d;
+  background: #ecfdf3;
+  color: #15803d;
 }
 
 .rbac-perms {
@@ -182,8 +182,8 @@
 }
 
 .rbac-badge {
-  background: #dbeafe;
-  color: #1d4ed8;
+  background: #fef9c3;
+  color: #713f12;
   padding: 4px 10px;
   border-radius: 999px;
   font-size: 0.78rem;

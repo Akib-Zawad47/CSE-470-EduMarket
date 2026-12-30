@@ -207,7 +207,7 @@ public class PdfCampaignReportGenerator {
     }
 
     private String money(double value) {
-        return String.format(Locale.US, "$%,.2f", value);
+        return String.format(Locale.US, "BDT %,.2f", value);
     }
 
     private double nonNull(Double value) {

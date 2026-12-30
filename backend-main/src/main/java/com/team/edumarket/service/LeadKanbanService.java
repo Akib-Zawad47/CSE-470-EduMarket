@@ -6,9 +6,6 @@ import com.team.edumarket.model.LandingPage;
 import com.team.edumarket.model.Lead;
 import com.team.edumarket.repository.LandingPageRepository;
 import com.team.edumarket.repository.LeadRepository;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
@@ -16,6 +13,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class LeadKanbanService {
@@ -31,11 +31,20 @@ public class LeadKanbanService {
 
     private final LeadRepository leadRepository;
     private final LandingPageRepository landingPageRepository;
+    private final LeadScoringService leadScoringService;
+
+    @Autowired
+    public LeadKanbanService(LeadRepository leadRepository,
+                             LandingPageRepository landingPageRepository,
+                             LeadScoringService leadScoringService) {
+        this.leadRepository = leadRepository;
+        this.landingPageRepository = landingPageRepository;
+        this.leadScoringService = leadScoringService;
+    }
 
     public LeadKanbanService(LeadRepository leadRepository,
                              LandingPageRepository landingPageRepository) {
-        this.leadRepository = leadRepository;
-        this.landingPageRepository = landingPageRepository;
+        this(leadRepository, landingPageRepository, null);
     }
 
     @Transactional(readOnly = true)
@@ -93,7 +102,11 @@ public class LeadKanbanService {
         lead.setEmail(request.email().trim());
         lead.setPhone(request.phone() != null ? request.phone().trim() : null);
         lead.setStage(Lead.STAGE_LEAD);
-        lead.setScore(15);
+        if (leadScoringService != null) {
+            lead.setScore(leadScoringService.calculateScoreForLead(lead));
+        } else {
+            lead.setScore(15);
+        }
         return leadRepository.save(lead);
     }
 
@@ -118,13 +131,18 @@ public class LeadKanbanService {
 
         lead.setStage(normalizedTarget);
 
-        int currentScore = lead.getScore() != null ? lead.getScore() : 0;
-        if (Lead.STAGE_ATTENDED_DEMO.equals(normalizedTarget)) {
-            lead.setScore(Math.max(currentScore, 50));
-        } else if (Lead.STAGE_ENROLLED.equals(normalizedTarget)) {
-            lead.setScore(Math.max(currentScore, 90));
-        } else if (Lead.STAGE_LOST.equals(normalizedTarget)) {
-            lead.setScore(Math.min(currentScore, 10));
+        if (leadScoringService != null) {
+            // Recompute using the unified LeadScoringService formula so Kanban and Scoring stay synchronized
+            lead.setScore(leadScoringService.calculateScoreForLead(lead));
+        } else {
+            int currentScore = lead.getScore() != null ? lead.getScore() : 0;
+            if (Lead.STAGE_ATTENDED_DEMO.equals(normalizedTarget)) {
+                lead.setScore(Math.max(currentScore, 50));
+            } else if (Lead.STAGE_ENROLLED.equals(normalizedTarget)) {
+                lead.setScore(Math.max(currentScore, 90));
+            } else if (Lead.STAGE_LOST.equals(normalizedTarget)) {
+                lead.setScore(Math.min(currentScore, 10));
+            }
         }
 
         return leadRepository.save(lead);

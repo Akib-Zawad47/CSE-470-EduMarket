@@ -234,11 +234,11 @@ export default function AdCampaignSection({
         <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
           <div style={{ background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: '8px', padding: '8px 14px' }}>
             <div style={{ fontSize: '11px', color: '#6b7280', textTransform: 'uppercase' }}>Total Ad Spend</div>
-            <div style={{ fontWeight: 700, fontSize: '16px' }}>${totalSpend.toFixed(2)}</div>
+            <div style={{ fontWeight: 700, fontSize: '16px' }}>৳{totalSpend.toFixed(2)}</div>
           </div>
           <div style={{ background: '#f9fafb', border: '1px solid #e5e7eb', borderRadius: '8px', padding: '8px 14px' }}>
             <div style={{ fontSize: '11px', color: '#6b7280', textTransform: 'uppercase' }}>Attributed Revenue</div>
-            <div style={{ fontWeight: 700, fontSize: '16px', color: '#059669' }}>${totalRevenue.toFixed(2)}</div>
+            <div style={{ fontWeight: 700, fontSize: '16px', color: '#059669' }}>৳{totalRevenue.toFixed(2)}</div>
           </div>
           <div style={{ background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: '8px', padding: '8px 14px' }}>
             <div style={{ fontSize: '11px', color: '#065f46', textTransform: 'uppercase' }}>Portfolio ROI</div>
@@ -279,7 +279,7 @@ export default function AdCampaignSection({
               </select>
             </div>
             <div>
-              <label style={labelStyle}>Budget ($)</label>
+              <label style={labelStyle}>Budget (BDT)</label>
               <input
                 type="number"
                 step="0.01"
@@ -301,7 +301,7 @@ export default function AdCampaignSection({
             disabled={creatingCampaign}
             style={{
               padding: '7px 14px',
-              background: '#4f46e5',
+              background: '#15803d',
               color: '#fff',
               border: 'none',
               borderRadius: '6px',
@@ -373,7 +373,7 @@ export default function AdCampaignSection({
               />
             </div>
             <div>
-              <label style={labelStyle}>Ad Spend ($)</label>
+              <label style={labelStyle}>Ad Spend (BDT)</label>
               <input
                 type="number"
                 min="0"
@@ -385,7 +385,7 @@ export default function AdCampaignSection({
               />
             </div>
             <div style={{ gridColumn: 'span 2' }}>
-              <label style={labelStyle}>Attributed Revenue ($)</label>
+              <label style={labelStyle}>Attributed Revenue (BDT)</label>
               <input
                 type="number"
                 min="0"
@@ -437,8 +437,8 @@ export default function AdCampaignSection({
                 <YAxis />
                 <Tooltip />
                 <Legend />
-                <Bar dataKey="totalSpend" name="Ad Spend ($)" fill="#f59e0b" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="totalRevenue" name="Revenue ($)" fill="#10b981" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="totalSpend" name="Ad Spend (BDT)" fill="#f59e0b" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="totalRevenue" name="Revenue (BDT)" fill="#10b981" radius={[4, 4, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -464,13 +464,13 @@ export default function AdCampaignSection({
                 {campaigns.map((c) => (
                   <tr key={c.campaignId} style={{ borderBottom: '1px solid #f3f4f6' }}>
                     <td style={{ padding: '10px', fontWeight: 600 }}>{c.campaignName}</td>
-                    <td style={{ padding: '10px' }}>${Number(c.budget || 0).toFixed(2)}</td>
+                    <td style={{ padding: '10px' }}>৳{Number(c.budget || 0).toFixed(2)}</td>
                     <td style={{ padding: '10px' }}>{Number(c.impressions || 0).toLocaleString()}</td>
                     <td style={{ padding: '10px' }}>{Number(c.clicks || 0).toLocaleString()}</td>
                     <td style={{ padding: '10px' }}>{Number(c.ctrPercent || 0).toFixed(2)}%</td>
                     <td style={{ padding: '10px' }}>{c.conversions}</td>
-                    <td style={{ padding: '10px' }}>${Number(c.totalSpend || 0).toFixed(2)}</td>
-                    <td style={{ padding: '10px' }}>${Number(c.totalRevenue || 0).toFixed(2)}</td>
+                    <td style={{ padding: '10px' }}>৳{Number(c.totalSpend || 0).toFixed(2)}</td>
+                    <td style={{ padding: '10px' }}>৳{Number(c.totalRevenue || 0).toFixed(2)}</td>
                     <td style={{ padding: '10px' }}>
                       <span style={{
                         background: Number(c.roiPercent) >= 0 ? '#d1fae5' : '#fee2e2',
@@ -488,13 +488,13 @@ export default function AdCampaignSection({
                           onClick={() => handleExportCsv(c.campaignId)}
                           style={{
                             padding: '6px 10px',
-                            background: '#0f172a',
-                            color: '#fff',
+                            background: '#0d261a',
+                            color: '#fef08a',
                             border: 'none',
                             borderRadius: '6px',
                             cursor: 'pointer',
                             fontSize: '12px',
-                            fontWeight: 500
+                            fontWeight: 600
                           }}
                         >
                           Export CSV
@@ -503,7 +503,7 @@ export default function AdCampaignSection({
                           onClick={() => handleExportPdf(c.campaignId)}
                           style={{
                             padding: '6px 10px',
-                            background: '#4f46e5',
+                            background: '#15803d',
                             color: '#fff',
                             border: 'none',
                             borderRadius: '6px',
